@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Newsreader", "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-bg: var(--ds-bg);
+  --color-surface: var(--ds-surface);
+  --color-surface-2: var(--ds-surface-2);
+  --color-fg: var(--ds-fg);
+  --color-muted: var(--ds-muted);
+  --color-subtle: var(--ds-subtle);
+  --color-border: var(--ds-border);
+  --color-border-strong: var(--ds-border-strong);
+  --color-accent: var(--ds-accent);
+  --color-accent-fg: var(--ds-accent-fg);
+  --color-ink: var(--ds-ink);
+  --color-ok: var(--ds-ok);
+  --color-warn: var(--ds-warn);
+  --color-danger: var(--ds-danger);
+  --color-focus: var(--ds-focus);
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+
+  --shadow-panel: var(--ds-shadow);
+}
+
+:root {
+  --ds-bg: #f4f1ea;
+  --ds-surface: #fffcf6;
+  --ds-surface-2: #ebe6db;
+  --ds-fg: #171916;
+  --ds-muted: #5c6158;
+  --ds-subtle: #7a7f75;
+  --ds-border: color-mix(in oklab, #171916 12%, transparent);
+  --ds-border-strong: color-mix(in oklab, #171916 22%, transparent);
+  --ds-accent: #1c211c;
+  --ds-accent-fg: #f4f1ea;
+  --ds-ink: #3f5348;
+  --ds-ok: #2f5d45;
+  --ds-warn: #8a5a12;
+  --ds-danger: #8b2e2e;
+  --ds-focus: #3f5348;
+  --ds-shadow: 0 1px 0 color-mix(in oklab, #171916 6%, transparent),
+    0 18px 40px -28px color-mix(in oklab, #171916 28%, transparent);
+
+  --motion-stagger: 40ms;
+  --motion-micro: 80ms;
+  --motion-quick: 150ms;
+  --motion-fast: 250ms;
+  --motion-medium: 350ms;
+  --motion-slow: 400ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-y-base: 8px;
+  --motion-scale-modal: 0.96;
+}
+
+html.dark {
+  --ds-bg: #0b0c0b;
+  --ds-surface: #141614;
+  --ds-surface-2: #1c1f1c;
+  --ds-fg: #eceae4;
+  --ds-muted: #9a9c94;
+  --ds-subtle: #7c7e76;
+  --ds-border: color-mix(in oklab, #eceae4 12%, transparent);
+  --ds-border-strong: color-mix(in oklab, #eceae4 22%, transparent);
+  --ds-accent: #e7e3d8;
+  --ds-accent-fg: #121410;
+  --ds-ink: #a8b8ae;
+  --ds-ok: #8fbfa2;
+  --ds-warn: #d4b483;
+  --ds-danger: #e0a0a0;
+  --ds-focus: #a8b8ae;
+  --ds-shadow: 0 1px 0 color-mix(in oklab, #000 40%, transparent),
+    0 24px 48px -28px color-mix(in oklab, #000 70%, transparent);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-scale="90"] { font-size: 90%; }
+html[data-scale="100"] { font-size: 100%; }
+html[data-scale="110"] { font-size: 110%; }
+html[data-scale="125"] { font-size: 125%; }
+
+@layer base {
+  * { border-color: var(--ds-border); }
+
+  html,
+  body,
+  #app {
+    min-height: 100%;
+    background: var(--ds-bg);
+    color: var(--ds-fg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ds-focus);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--ds-ink) 28%, transparent);
+    color: var(--ds-fg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.ds-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--ds-fg) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--ds-fg) 5%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.ds-enter {
+  animation: ds-rise var(--motion-fast) var(--ease-smooth-out) both;
+}
+
+@keyframes ds-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-y-base));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
