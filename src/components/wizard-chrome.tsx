@@ -63,15 +63,15 @@ export function WizardChrome({
       </header>
       <div className="ds-enter">{children}</div>
       <div className="sticky bottom-0 mt-8 flex flex-col gap-3 border-t border-border bg-bg/95 py-4 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
-        <Button variant="secondary" onClick={onBack}>
-          Back
-        </Button>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-          {extra}
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={onBack}>
+            Back
+          </Button>
           <Button onClick={onContinue} disabled={continueDisabled}>
             {continueLabel}
           </Button>
         </div>
+        {extra ? <div className="flex items-center justify-end">{extra}</div> : null}
       </div>
     </div>
   );

@@ -21,6 +21,7 @@ export function PreviewScreen() {
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [acceptAllOpen, setAcceptAllOpen] = useState(false);
 
   const visible = useMemo(() => {
     return records.filter((r) => {
@@ -48,7 +49,7 @@ export function PreviewScreen() {
         onContinue={startProcess}
         continueLabel="Process files"
         extra={
-          <Button variant="secondary" onClick={() => bulkDecision("accept")}>
+          <Button variant="secondary" onClick={() => setAcceptAllOpen(true)}>
             Accept all
           </Button>
         }
@@ -106,6 +107,34 @@ export function PreviewScreen() {
           ) : null}
         </ul>
       </WizardChrome>
+
+      {acceptAllOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="accept-all-title">
+          <div className="w-full max-w-lg rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-panel">
+            <p className="flex items-center gap-2 font-medium" id="accept-all-title">
+              <ShieldAlert className="size-4 text-warn" />
+              Accept all changes?
+            </p>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              Are you sure you would like to accept all changes without reviewing and making changes? DocuSort has done
+              the best it can with the files, however there may be mistakes. We highly recommend reviewing the files.
+            </p>
+            <div className="mt-5 grid gap-2">
+              <Button variant="secondary" onClick={() => setAcceptAllOpen(false)}>
+                I would like to review the files
+              </Button>
+              <Button
+                onClick={() => {
+                  bulkDecision("accept");
+                  setAcceptAllOpen(false);
+                }}
+              >
+                I understand the risks and want to accept all changes
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {piiPromptOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="pii-title">
