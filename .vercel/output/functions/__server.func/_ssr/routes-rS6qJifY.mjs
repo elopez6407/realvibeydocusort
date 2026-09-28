@@ -2,9 +2,9 @@ import { i as __toESM } from "../_runtime.mjs";
 import { u as require_react } from "../_libs/@floating-ui/react-dom+[...].mjs";
 import { n as require_jsx_runtime } from "../_libs/radix-ui__react-context+react.mjs";
 import { _ as CircleCheck, c as Pencil, d as House, f as FolderOpen, i as ShieldAlert, l as Pause, m as FileSearch, n as TriangleAlert, o as RotateCcw, p as FileText, r as ShieldCheck, s as Play, t as X, u as Lock, v as Check } from "../_libs/lucide-react.mjs";
-import { a as cn, c as duplicateLabel, d as useDocuStore, i as DocuMark, l as piiLabel, n as AppShell, o as downloadBlob, r as Button, s as downloadText, u as readRecoveryFlag } from "./app-shell-Db_ubmH_.mjs";
+import { a as cn, c as duplicateLabel, d as useDocuStore, i as DocuMark, l as piiLabel, n as AppShell, o as downloadBlob, r as Button, s as downloadText, u as readRecoveryFlag } from "./app-shell-CTkQbRyM.mjs";
 import { t as FieldLabel } from "./help-tip-P5P8RKbW.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/routes-Df_jWTGs.js
+//#region node_modules/.nitro/vite/services/ssr/assets/routes-rS6qJifY.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 function CompleteScreen() {
@@ -214,8 +214,10 @@ function HomeScreen() {
 	const [dragging, setDragging] = (0, import_react.useState)(false);
 	const [loadingSample, setLoadingSample] = (0, import_react.useState)(false);
 	const [recovery, setRecovery] = (0, import_react.useState)(null);
+	const [pickerReady, setPickerReady] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		setRecovery(readRecoveryFlag());
+		setPickerReady(true);
 	}, []);
 	const onDrop = (0, import_react.useCallback)(async (e) => {
 		e.preventDefault();
@@ -308,7 +310,7 @@ function HomeScreen() {
 								children: loadingSample ? "Preparing sample…" : "Try a sample messy folder"
 							})]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						pickerReady ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							ref: inputRef,
 							type: "file",
 							className: "sr-only",
@@ -317,7 +319,7 @@ function HomeScreen() {
 							onChange: (e) => {
 								if (e.target.files?.length) loadFromInput(e.target.files);
 							}
-						})
+						}) : null
 					]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {

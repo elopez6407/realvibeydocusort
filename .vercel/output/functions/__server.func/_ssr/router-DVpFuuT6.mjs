@@ -5,7 +5,7 @@ import { n as require_jsx_runtime } from "../_libs/radix-ui__react-context+react
 import { n as TriangleAlert } from "../_libs/lucide-react.mjs";
 import { a as union, i as string, n as number, r as object, t as literal } from "../_libs/zod.mjs";
 import { t as Toaster } from "../_libs/sonner.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/router-DbGOSWCe.js
+//#region node_modules/.nitro/vite/services/ssr/assets/router-DVpFuuT6.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 var __defProp = Object.defineProperty;
@@ -464,11 +464,11 @@ var Route$3 = createRootRoute({
 		})]
 	})
 });
-var $$splitComponentImporter$2 = () => import("./routes-Df_jWTGs.mjs");
+var $$splitComponentImporter$2 = () => import("./routes-rS6qJifY.mjs");
 var Route$2 = createFileRoute("/")({ component: lazyRouteComponent($$splitComponentImporter$2, "component") });
-var $$splitComponentImporter$1 = () => import("./history-D7f288R4.mjs");
+var $$splitComponentImporter$1 = () => import("./history-CcXvzaI0.mjs");
 var Route$1 = createFileRoute("/history")({ component: lazyRouteComponent($$splitComponentImporter$1, "component") });
-var $$splitComponentImporter = () => import("./settings-B8SxcdtW.mjs");
+var $$splitComponentImporter = () => import("./settings-DeP1VAWl.mjs");
 var Route = createFileRoute("/settings")({ component: lazyRouteComponent($$splitComponentImporter, "component") });
 var rootRouteChildren = {
 	IndexRoute: Route$2.update({

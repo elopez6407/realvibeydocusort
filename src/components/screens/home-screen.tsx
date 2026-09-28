@@ -8,10 +8,8 @@ import { cn } from "@/lib/utils";
 export function HomeScreen() {
   const loadFromDrop = useDocuStore((s) => s.loadFromDrop);
   const loadFromInput = useDocuStore((s) => s.loadFromInput);
-  const loadSample = useDocuStore((s) => s.loadSample);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [loadingSample, setLoadingSample] = useState(false);
   const [recovery, setRecovery] = useState<{ name: string; count: number } | null>(null);
   const [pickerReady, setPickerReady] = useState(false);
 
@@ -31,16 +29,16 @@ export function HomeScreen() {
 
   return (
     <div className="ds-grid min-h-[calc(100dvh-3.5rem)]">
-      <div className="mx-auto flex w-full max-w-4xl flex-col px-4 py-10 sm:py-16">
-        <p className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted">
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-10 text-center sm:py-16">
+        <p className="mb-6 inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted">
           <Lock className="size-3.5" />
           Local-first · originals never move
         </p>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-center gap-3">
           <DocuMark className="size-10" />
           <h1 className="font-display text-5xl tracking-tight sm:text-6xl">DocuSort</h1>
         </div>
-        <p className="mt-4 max-w-xl text-lg text-muted">
+        <p className="mt-4 max-w-3xl whitespace-nowrap text-lg text-muted">
           Organize your files. Understand your documents. Keep your originals safe.
         </p>
 
@@ -85,20 +83,6 @@ export function HomeScreen() {
           </p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <Button onClick={() => inputRef.current?.click()}>Browse folder</Button>
-            <Button
-              variant="secondary"
-              disabled={loadingSample}
-              onClick={async () => {
-                setLoadingSample(true);
-                try {
-                  await loadSample();
-                } finally {
-                  setLoadingSample(false);
-                }
-              }}
-            >
-              {loadingSample ? "Preparing sample…" : "Try a sample messy folder"}
-            </Button>
           </div>
           {pickerReady ? (
             <input
