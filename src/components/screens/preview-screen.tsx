@@ -8,34 +8,25 @@ import { useDocuStore } from "@/lib/docusort/store";
 import type { FileRecord, UserDecision } from "@/lib/docusort/types";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "pii" | "dup" | "review" | "unsupported";
-
 export function PreviewScreen() {
   const records = useDocuStore((s) => s.records);
   const startProcess = useDocuStore((s) => s.startProcess);
   const back = useDocuStore((s) => s.back);
   const setDecision = useDocuStore((s) => s.setDecision);
-  const bulkDecision = useDocuStore((s) => s.bulkDecision);
   const piiPromptOpen = useDocuStore((s) => s.piiPromptOpen);
   const setPiiAction = useDocuStore((s) => s.setPiiAction);
-  const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [acceptAllOpen, setAcceptAllOpen] = useState(false);
 
   const visible = useMemo(() => {
     return records.filter((r) => {
-      if (filter === "pii" && !r.pii.length) return false;
-      if (filter === "dup" && r.duplicateStatus === "unique") return false;
-      if (filter === "review" && !r.proposedFolder.includes("Review")) return false;
-      if (filter === "unsupported" && r.supported) return false;
       if (q) {
-        const hay = `${r.originalName} ${r.proposedName} ${r.classification} ${r.tags.join(" ")}`.toLowerCase();
+        const hay = `${r.originalName} ${r.proposedName} ${r.tags.join(" ")}`.toLowerCase();
         if (!hay.includes(q.toLowerCase())) return false;
       }
       return true;
     });
-  }, [records, filter, q]);
+  }, [records, q]);
 
   const piiCount = records.filter((r) => r.pii.length).length;
 
@@ -48,43 +39,16 @@ export function PreviewScreen() {
         onBack={back}
         onContinue={startProcess}
         continueLabel="Process files"
-        extra={
-          <Button variant="secondary" onClick={() => setAcceptAllOpen(true)}>
-            Accept all
-          </Button>
-        }
       >
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
           <input
             type="search"
-            placeholder="Filter files"
+            aria-label="Search files by name or tag"
+            placeholder="Search by file name or tag"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="h-11 flex-1 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm"
           />
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                ["all", `All ${records.length}`],
-                ["pii", `Possible PII ${piiCount}`],
-                ["dup", "Duplicates"],
-                ["review", "Review"],
-                ["unsupported", "Unsupported"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFilter(id)}
-                className={cn(
-                  "h-11 rounded-full border px-3 text-xs",
-                  filter === id ? "border-fg bg-fg text-bg" : "border-border bg-surface text-fg",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
         <ul className="grid gap-3">
           {visible.map((rec) => (
@@ -102,39 +66,11 @@ export function PreviewScreen() {
           ))}
           {visible.length === 0 ? (
             <li className="rounded-[var(--radius-lg)] border border-border bg-surface p-6 text-sm text-muted">
-              No files match this filter.
+              No files match this search.
             </li>
           ) : null}
         </ul>
       </WizardChrome>
-
-      {acceptAllOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="accept-all-title">
-          <div className="w-full max-w-lg rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-panel">
-            <p className="flex items-center gap-2 font-medium" id="accept-all-title">
-              <ShieldAlert className="size-4 text-warn" />
-              Accept all changes?
-            </p>
-            <p className="mt-3 text-sm leading-6 text-muted">
-              Are you sure you would like to accept all changes without reviewing and making changes? DocuSort has done
-              the best it can with the files, however there may be mistakes. We highly recommend reviewing the files.
-            </p>
-            <div className="mt-5 grid gap-2">
-              <Button variant="secondary" onClick={() => setAcceptAllOpen(false)}>
-                I would like to review the files
-              </Button>
-              <Button
-                onClick={() => {
-                  bulkDecision("accept");
-                  setAcceptAllOpen(false);
-                }}
-              >
-                I understand the risks and want to accept all changes
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {piiPromptOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="pii-title">

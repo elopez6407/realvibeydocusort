@@ -125,15 +125,6 @@ export function proposeLocation(record: FileRecord, settings: AppSettings): File
     bucket = "Duplicates";
     folder = "Exact";
     reasons.push("Exact duplicate by SHA-256; original copy stays in Organized");
-  } else if (
-    record.ai.available &&
-    record.ai.confidence < settings.reviewThreshold &&
-    record.userDecision !== "accept" &&
-    record.userDecision !== "edit"
-  ) {
-    bucket = "Review";
-    folder = "Low_Confidence";
-    reasons.push(`SortAI confidence ${record.ai.confidence}% is below the review threshold`);
   }
 
   folder = applyFolderStyle(folder, settings.folderNaming);

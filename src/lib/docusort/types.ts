@@ -158,8 +158,6 @@ export interface AppSettings {
   numberPadding: NumberPadding;
   maxFilenameLength: number;
   sortAiEnabled: boolean;
-  autoAcceptThreshold: number;
-  reviewThreshold: number;
   piiDetection: boolean;
   duplicateDetection: boolean;
   hashing: boolean;
@@ -248,8 +246,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   numberPadding: 4,
   maxFilenameLength: 80,
   sortAiEnabled: true,
-  autoAcceptThreshold: 90,
-  reviewThreshold: 60,
   piiDetection: true,
   duplicateDetection: true,
   hashing: true,

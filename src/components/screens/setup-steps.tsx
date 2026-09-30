@@ -234,56 +234,6 @@ export function AiStep() {
       onContinue={next}
     >
       <div className="grid gap-6">
-        <label className="flex items-start justify-between gap-4 rounded-[var(--radius-lg)] border border-border bg-surface p-4">
-          <span>
-            <span className="flex items-center gap-1">
-              <FieldLabel
-                hint="Allows SortAI to analyze readable document content and recommend meaningful filenames, categories, and tags. Processing occurs locally."
-              >
-                AI content analysis
-              </FieldLabel>
-            </span>
-            <span className="mt-1 block text-sm text-muted">
-              Reads supported documents, proposes names and folders, and explains why.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            className="mt-1 size-5 accent-fg"
-            checked={settings.sortAiEnabled}
-            onChange={(e) => patch({ sortAiEnabled: e.target.checked })}
-          />
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-2 text-sm">
-            <FieldLabel hint="90–100% can be pre-accepted. You still review everything before files are copied.">
-              Auto-accept threshold
-            </FieldLabel>
-            <input
-              type="number"
-              min={50}
-              max={100}
-              className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3"
-              value={settings.autoAcceptThreshold}
-              disabled={!settings.sortAiEnabled}
-              onChange={(e) => patch({ autoAcceptThreshold: Number(e.target.value) })}
-            />
-          </label>
-          <label className="flex flex-col gap-2 text-sm">
-            <FieldLabel hint="Below this score, files go to Review/ unless you override them.">
-              Review threshold
-            </FieldLabel>
-            <input
-              type="number"
-              min={0}
-              max={89}
-              className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3"
-              value={settings.reviewThreshold}
-              disabled={!settings.sortAiEnabled}
-              onChange={(e) => patch({ reviewThreshold: Number(e.target.value) })}
-            />
-          </label>
-        </div>
         <section>
           <FieldLabel hint="Deeper analysis takes longer. Quick scan uses names and types only.">
             Performance mode

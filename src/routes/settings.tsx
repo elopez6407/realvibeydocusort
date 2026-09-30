@@ -7,7 +7,7 @@ import { useTheme } from "@/components/theme-provider";
 import { ALL_CATEGORIES } from "@/lib/docusort/classify";
 import { downloadText } from "@/lib/docusort/output";
 import { useDocuStore } from "@/lib/docusort/store";
-import type { CpuMode, CustomRule, MemoryMode, UiScale } from "@/lib/docusort/types";
+import type { UiScale } from "@/lib/docusort/types";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
 
@@ -23,7 +23,6 @@ function SettingsPage() {
   const { theme, setTheme, scale, setScale } = useTheme();
   const [profileName, setProfileName] = useState("");
   const [category, setCategory] = useState("");
-  const [rule, setRule] = useState<Partial<CustomRule>>({ name: "", category: "Finance", enabled: true });
   const importRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -159,76 +158,6 @@ function SettingsPage() {
               </li>
             ))}
           </ul>
-        </Section>
-
-        <Section title="Custom rules">
-          <p className="mb-3 text-sm text-muted">Evaluated after scanning and classification. First match wins.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <input className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm" placeholder="Rule name" value={rule.name ?? ""} onChange={(e) => setRule({ ...rule, name: e.target.value })} />
-            <input className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm" placeholder='Filename contains, e.g. invoice' value={rule.filenameContains ?? ""} onChange={(e) => setRule({ ...rule, filenameContains: e.target.value })} />
-            <input className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm" placeholder="Extension, e.g. xlsx" value={rule.extension ?? ""} onChange={(e) => setRule({ ...rule, extension: e.target.value })} />
-            <input className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm" placeholder="Category path" value={rule.category ?? ""} onChange={(e) => setRule({ ...rule, category: e.target.value })} />
-          </div>
-          <Button
-            className="mt-3"
-            variant="secondary"
-            disabled={!rule.name || !rule.category}
-            onClick={() => {
-              const next: CustomRule = {
-                id: `r_${Date.now()}`,
-                enabled: true,
-                name: rule.name!,
-                category: rule.category!,
-                filenameContains: rule.filenameContains,
-                extension: rule.extension,
-              };
-              patch({ customRules: [...settings.customRules, next] });
-              setRule({ name: "", category: "Finance", enabled: true });
-            }}
-          >
-            Add rule
-          </Button>
-          <ul className="mt-3 grid gap-2">
-            {settings.customRules.map((r) => (
-              <li key={r.id} className="flex items-center justify-between rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-sm">
-                <span>
-                  {r.name} → {r.category}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => patch({ customRules: settings.customRules.filter((x) => x.id !== r.id) })}
-                >
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section title="Resources">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="text-sm">
-              CPU
-              <select className="mt-1 h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3" value={settings.cpu} onChange={(e) => patch({ cpu: e.target.value as CpuMode })}>
-                <option value="low">Low</option>
-                <option value="balanced">Balanced</option>
-                <option value="maximum">Maximum</option>
-              </select>
-            </label>
-            <label className="text-sm">
-              Memory
-              <select className="mt-1 h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3" value={settings.memory} onChange={(e) => patch({ memory: e.target.value as MemoryMode })}>
-                <option value="conservative">Conservative</option>
-                <option value="balanced">Balanced</option>
-                <option value="maximum">Maximum</option>
-              </select>
-            </label>
-            <label className="text-sm">
-              Threads
-              <input type="number" min={1} max={16} className="mt-1 h-11 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3" value={settings.threads} onChange={(e) => patch({ threads: Number(e.target.value) })} />
-            </label>
-          </div>
         </Section>
 
         <Section title="Advanced">
