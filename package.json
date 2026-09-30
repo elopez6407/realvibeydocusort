@@ -1,14 +1,23 @@
 {
-  "name": "app-builder-workspace",
+  "name": "realvibeydocusort",
+  "version": "1.0.0",
+  "description": "Local-first document organization and review.",
+  "author": "DocuSort",
+  "desktopName": "docusort",
   "private": true,
   "sideEffects": false,
   "type": "module",
+  "main": "desktop/main.cjs",
   "overrides": {
     "nf3": "0.3.17"
   },
   "scripts": {
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080",
     "build": "node scripts/with-app-env.mjs vite build && npm run db:migrate",
+    "build:desktop:server": "node scripts/build-desktop.mjs",
+    "desktop:dev": "electron .",
+    "desktop:package:linux": "npm run build:desktop:server && electron-builder --linux AppImage --publish never",
+    "desktop:package:windows": "npm run build:desktop:server && electron-builder --win nsis --publish never",
     "db:migrate": "node scripts/migrate.mjs",
     "build:dev": "node scripts/with-app-env.mjs vite build --mode development",
     "preview": "node scripts/with-app-env.mjs vite preview",
@@ -56,6 +65,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.0.0",
+    "electron-updater": "^6.8.9",
     "jose": "6.2.9",
     "jszip": "^3.10.2",
     "kysely": "^0.28.5",
@@ -85,6 +95,8 @@
     "@types/pg": "^8.11.10",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "electron": "^44.5.0",
+    "electron-builder": "^26.15.3",
     "eslint": "^9.20.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",
@@ -94,5 +106,50 @@
     "playwright": "^1.62.0",
     "prettier": "^3.4.0",
     "typescript-eslint": "^8.56.1"
+  },
+  "build": {
+    "appId": "com.realvibeydocusort.desktop",
+    "productName": "DocuSort",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": ".output",
+        "to": "app-server",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "syncDesktopName": true,
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "elopez6407",
+        "repo": "realvibeydocusort"
+      }
+    ]
   }
 }
