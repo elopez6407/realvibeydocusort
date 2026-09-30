@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/theme-provider";
 import { ALL_CATEGORIES } from "@/lib/docusort/classify";
 import { downloadText } from "@/lib/docusort/output";
+import { listLocalLlmModels } from "@/lib/docusort/local-llm";
 import { useDocuStore } from "@/lib/docusort/store";
 import type { UiScale } from "@/lib/docusort/types";
 
@@ -23,6 +24,8 @@ function SettingsPage() {
   const { theme, setTheme, scale, setScale } = useTheme();
   const [profileName, setProfileName] = useState("");
   const [category, setCategory] = useState("");
+  const [checkingOllama, setCheckingOllama] = useState(false);
+  const [ollamaStatus, setOllamaStatus] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -70,6 +73,58 @@ function SettingsPage() {
               <option value="125">125%</option>
             </select>
           </label>
+        </Section>
+
+        <Section title="Local LLM">
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="block font-medium">Use Ollama for document analysis</span>
+              <span className="mt-1 block text-muted">
+                The model runs on this computer. If Ollama or the selected model is unavailable, DocuSort uses its
+                built-in rule-based analyzer.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-fg"
+              checked={settings.localLlmEnabled}
+              onChange={(e) => patch({ localLlmEnabled: e.target.checked })}
+            />
+          </label>
+          <label className="mt-4 flex flex-col gap-2 text-sm">
+            Ollama model name
+            <input
+              className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 font-mono"
+              value={settings.localLlmModel}
+              disabled={!settings.localLlmEnabled}
+              onChange={(e) => patch({ localLlmModel: e.target.value })}
+              placeholder="qwen2.5:3b"
+            />
+          </label>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button
+              variant="secondary"
+              disabled={checkingOllama || !settings.localLlmEnabled || !settings.localLlmModel.trim()}
+              onClick={async () => {
+                setCheckingOllama(true);
+                try {
+                  const models = await listLocalLlmModels();
+                  setOllamaStatus(
+                    models.includes(settings.localLlmModel.trim())
+                      ? `Connected; ${settings.localLlmModel.trim()} is installed.`
+                      : `Connected, but ${settings.localLlmModel.trim()} is not installed. Run: ollama pull ${settings.localLlmModel.trim()}`,
+                  );
+                } catch (error) {
+                  setOllamaStatus(error instanceof Error ? error.message : "Could not connect to Ollama.");
+                } finally {
+                  setCheckingOllama(false);
+                }
+              }}
+            >
+              {checkingOllama ? "Checking…" : "Check Ollama"}
+            </Button>
+            {ollamaStatus ? <p role="status" className="text-sm text-muted">{ollamaStatus}</p> : null}
+          </div>
         </Section>
 
         <Section title="Profiles">

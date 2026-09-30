@@ -158,6 +158,8 @@ export interface AppSettings {
   numberPadding: NumberPadding;
   maxFilenameLength: number;
   sortAiEnabled: boolean;
+  localLlmEnabled: boolean;
+  localLlmModel: string;
   piiDetection: boolean;
   duplicateDetection: boolean;
   hashing: boolean;
@@ -246,6 +248,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   numberPadding: 4,
   maxFilenameLength: 80,
   sortAiEnabled: true,
+  localLlmEnabled: true,
+  localLlmModel: "qwen2.5:3b",
   piiDetection: true,
   duplicateDetection: true,
   hashing: true,

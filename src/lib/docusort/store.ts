@@ -407,6 +407,14 @@ export const useDocuStore = create<AppStore>()(
         })),
         activeProfileId: s.activeProfileId,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<AppStore> | undefined;
+        return {
+          ...currentState,
+          ...persisted,
+          settings: { ...currentState.settings, ...persisted?.settings },
+        };
+      },
     },
   ),
 );
