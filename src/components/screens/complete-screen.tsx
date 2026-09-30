@@ -8,7 +8,9 @@ import { useDocuStore } from "@/lib/docusort/store";
 export function CompleteScreen() {
   const output = useDocuStore((s) => s.output);
   const reset = useDocuStore((s) => s.resetSession);
+  const setStep = useDocuStore((s) => s.setStep);
   const [view, setView] = useState<"none" | "manifest" | "summary" | "audit">("none");
+  const [disclaimerOpen, setDisclaimerOpen] = useState(true);
   if (!output) return null;
 
   const text =
@@ -89,6 +91,38 @@ export function CompleteScreen() {
               </div>
             </div>
             <pre className="flex-1 overflow-auto p-4 text-xs leading-relaxed">{text}</pre>
+          </div>
+        </div>
+      ) : null}
+      {output.organized > 0 && disclaimerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="processing-disclaimer-title"
+        >
+          <div className="w-full max-w-lg rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-panel">
+            <h2 id="processing-disclaimer-title" className="font-display text-2xl">
+              Are you sure you want to accept all changes?
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              DocuSort is automated and may make mistakes. You can confirm acceptance now or review more files before
+              accepting.
+            </p>
+            <div className="mt-5 grid gap-2">
+              <Button onClick={() => setDisclaimerOpen(false)}>
+                Confirm and accept all changes
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setDisclaimerOpen(false);
+                  setStep("preview");
+                }}
+              >
+                Review more files before accepting
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}

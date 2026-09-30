@@ -225,9 +225,6 @@ export async function analyzeFiles(opts: {
       applyRules(rec, settings.customRules);
       proposeLocation(rec, settings);
 
-      if (rec.ai.confidence >= settings.autoAcceptThreshold) rec.userDecision = "accept";
-      else if (rec.ai.confidence < settings.reviewThreshold) rec.userDecision = "accept";
-
       rec.processingStatus = "proposed";
     } catch (err) {
       rec.error = err instanceof Error ? err.message : "Analysis failed";
