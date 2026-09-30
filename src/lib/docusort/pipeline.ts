@@ -14,7 +14,7 @@ import { applyPiiBucket, proposeLocation } from "./organize.ts";
 import { detectPii } from "./pii.ts";
 import { uniquePath } from "./paths.ts";
 import { applyRules } from "./rules.ts";
-import { runSortAi } from "./sortai.ts";
+import { analyzeWithLocalLlm } from "./local-llm.ts";
 import type { AppSettings, FileRecord, ScanProgress } from "./types.ts";
 
 export interface IncomingFile {
@@ -158,10 +158,12 @@ export async function analyzeFiles(opts: {
       rec.classification = classified.category;
       rec.classificationConfidence = Math.min(95, 40 + classified.score * 6);
 
-      const ai = runSortAi({
+      const ai = await analyzeWithLocalLlm({
         filename: rec.originalName,
         text: rec.extractedText ?? "",
         enabled: settings.sortAiEnabled && !quick,
+        localLlmEnabled: settings.localLlmEnabled,
+        model: settings.localLlmModel,
       });
       rec.ai = ai;
       if (ai.tags.length) rec.tags = ai.tags;

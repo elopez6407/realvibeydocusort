@@ -5,6 +5,7 @@ import { detectPii } from "./pii.ts";
 import { applyFilenameRules, detectVersion } from "./naming.ts";
 import { assertSafeRelativePath, sanitizeSegment } from "./paths.ts";
 import { runSortAi } from "./sortai.ts";
+import { analyzeWithLocalLlm, parseLocalLlmRecommendation } from "./local-llm.ts";
 
 describe("path safety", () => {
   it("blocks traversal", () => {
@@ -57,6 +58,50 @@ describe("SortAI content understanding", () => {
   it("falls back when disabled", () => {
     const rec = runSortAi({ filename: "x.txt", text: "budget", enabled: false });
     assert.equal(rec.available, false);
+  });
+});
+
+describe("local LLM analysis", () => {
+  it("accepts and clamps structured local model output", () => {
+    const rec = parseLocalLlmRecommendation({
+      semanticName: "2026 Budget Summary",
+      category: "Finance",
+      tags: ["budget", "finance"],
+      confidence: 120,
+      reasons: ["Budget terms found"],
+      documentType: "Budget report",
+      relatedHint: null,
+      dateIso: "2026-01-01",
+    });
+    assert.equal(rec.confidence, 100);
+    assert.deepEqual(rec.tags, ["budget", "finance"]);
+    assert.equal(rec.available, true);
+  });
+
+  it("rejects categories outside the app taxonomy", () => {
+    assert.throws(
+      () =>
+        parseLocalLlmRecommendation({
+          semanticName: "Unexpected",
+          category: "Executable",
+          tags: [],
+          confidence: 50,
+          reasons: [],
+        }),
+      /missing required fields/,
+    );
+  });
+
+  it("uses local rule-based analysis when the desktop Ollama bridge is absent", async () => {
+    const rec = await analyzeWithLocalLlm({
+      filename: "Budget.txt",
+      text: "Annual budget forecast for Project Alpha in 2026.",
+      enabled: true,
+      localLlmEnabled: true,
+      model: "qwen2.5:3b",
+    });
+    assert.equal(rec.available, true);
+    assert.ok(rec.reasons.some((reason) => /desktop app/i.test(reason)));
   });
 });
 
