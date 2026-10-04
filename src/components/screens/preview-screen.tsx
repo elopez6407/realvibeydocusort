@@ -5,6 +5,7 @@ import { WizardChrome } from "../wizard-chrome";
 import { askFiles } from "@/lib/docusort/ask";
 import { duplicateLabel } from "@/lib/docusort/duplicates";
 import { piiLabel } from "@/lib/docusort/pii";
+import { summarizeDocument } from "@/lib/docusort/summary";
 import { useDocuStore } from "@/lib/docusort/store";
 import type { FileRecord, UserDecision } from "@/lib/docusort/types";
 import { cn } from "@/lib/utils";
@@ -166,6 +167,9 @@ function FileCard({
               <Chip key={t}>#{t}</Chip>
             ))}
           </div>
+          <p className="mt-3 text-sm text-muted">
+            <span className="font-medium text-fg">Summary:</span> {summarizeDocument(rec.extractedText ?? "", rec.originalName, rec.classification)}
+          </p>
           {rec.reasons.length ? (
             <ul className="mt-3 list-disc pl-4 text-sm text-muted">
               {rec.reasons.slice(0, 4).map((r) => (
