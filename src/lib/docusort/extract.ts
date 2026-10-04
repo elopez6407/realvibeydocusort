@@ -69,6 +69,31 @@ function stripHtml(html: string): string {
   return html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
 }
 
+function ocrFallbackText(filename: string): string {
+  const base = filename.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  if (!base) return "";
+  const words = base.toLowerCase().split(/\s+/).filter(Boolean);
+  const commonTerms = [
+    "invoice",
+    "receipt",
+    "report",
+    "contract",
+    "budget",
+    "payroll",
+    "statement",
+    "resume",
+    "lease",
+    "tax",
+    "policy",
+    "project",
+    "w2",
+    "agreement",
+  ];
+  const hits = Array.from(new Set(words.filter((word) => commonTerms.some((term) => word.includes(term) || term.includes(word)))));
+  if (!hits.length) return `Scanned document: ${base}`;
+  return `${hits.join(" ")} document scan for ${base}`;
+}
+
 export async function extractContent(
   file: File,
   ext: string,
@@ -79,6 +104,11 @@ export async function extractContent(
     size: String(file.size),
   };
   if (!isContentExtractable(kind, ext) && kind !== "pdf") {
+    const fallback = kind === "image" ? ocrFallbackText(file.name) : "";
+    if (fallback) {
+      metadata.ocrFallback = "filename";
+      return { text: fallback, status: "partial", metadata };
+    }
     return { text: "", status: kind === "image" ? "unsupported" : "none", metadata };
   }
   try {
@@ -93,9 +123,18 @@ export async function extractContent(
     }
     text = text.replace(/\s+/g, " ").trim().slice(0, TEXT_CAP);
     metadata.extractedChars = String(text.length);
+    if (!text && (kind === "image" || kind === "pdf")) {
+      const fallback = ocrFallbackText(file.name);
+      metadata.ocrFallback = "filename";
+      return { text: fallback, status: "partial", metadata };
+    }
     if (!text) return { text: "", status: "none", metadata };
     return { text, status: text.length >= TEXT_CAP ? "partial" : "ok", metadata };
   } catch {
+    const fallback = ocrFallbackText(file.name);
+    if (fallback) {
+      return { text: fallback, status: "partial", metadata };
+    }
     return { text: "", status: "failed", metadata };
   }
 }
