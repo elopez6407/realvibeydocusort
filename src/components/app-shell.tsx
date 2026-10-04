@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Clock3, Settings } from "lucide-react";
+import { Clock3, Info, Settings } from "lucide-react";
 import { DocuMark } from "./mark";
 import { Button } from "./ui/button";
 import { useTheme } from "./theme-provider";
@@ -41,6 +41,11 @@ export function AppShell({
             <Button asChild variant="ghost" size="icon" className="sm:hidden" aria-label="History">
               <Link to="/history">
                 <Clock3 />
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+              <Link to="/about">
+                <Info /> About
               </Link>
             </Button>
             <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">

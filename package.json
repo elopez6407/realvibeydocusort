@@ -1,6 +1,6 @@
 {
   "name": "realvibeydocusort",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local-first document organization and review.",
   "author": "DocuSort",
   "desktopName": "docusort",
@@ -124,6 +124,13 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "installers",
+        "to": "ollama-installers",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "linux": {
@@ -142,7 +149,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "include": "installers/windows/ollama-nsis.nsh"
     },
     "publish": [
       {

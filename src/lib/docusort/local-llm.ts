@@ -9,6 +9,9 @@ export interface LocalLlmRecommendation extends AiRecommendation {
 interface OllamaBridge {
   listModels: () => Promise<string[]>;
   analyze: (input: { model: string; filename: string; text: string }) => Promise<unknown>;
+  pullModel: (input: { model: string }) => Promise<{ model: string; status: string }>;
+  getSetupChoice: () => Promise<string | null>;
+  installOllama: () => Promise<string>;
 }
 
 declare global {
@@ -58,6 +61,25 @@ export async function listLocalLlmModels(): Promise<string[]> {
   return window.docusortOllama.listModels();
 }
 
+function desktopBridge(): OllamaBridge {
+  if (typeof window === "undefined" || !window.docusortOllama) {
+    throw new Error("Ollama setup is available from the DocuSort desktop app, not a regular browser tab.");
+  }
+  return window.docusortOllama;
+}
+
+export async function getOllamaSetupChoice(): Promise<string | null> {
+  return desktopBridge().getSetupChoice();
+}
+
+export async function installLocalOllama(): Promise<string> {
+  return desktopBridge().installOllama();
+}
+
+export async function pullLocalLlmModel(model: string): Promise<void> {
+  await desktopBridge().pullModel({ model });
+}
+
 export async function analyzeWithLocalLlm(options: {
   filename: string;
   text: string;
@@ -81,6 +103,10 @@ export async function analyzeWithLocalLlm(options: {
   }
 
   try {
+    const setupChoice = await window.docusortOllama.getSetupChoice();
+    if (setupChoice === "skip") {
+      return ruleBased("Ollama setup was skipped; used built-in rule-based analysis.");
+    }
     const result = await window.docusortOllama.analyze({
       model: options.model.trim(),
       filename: options.filename,

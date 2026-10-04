@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.2.0";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type UiScale = "90" | "100" | "110" | "125";
@@ -160,6 +160,8 @@ export interface AppSettings {
   sortAiEnabled: boolean;
   localLlmEnabled: boolean;
   localLlmModel: string;
+  autoCloseOllama: boolean;
+  leaveOllamaRunning: boolean;
   piiDetection: boolean;
   duplicateDetection: boolean;
   hashing: boolean;
@@ -250,6 +252,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sortAiEnabled: true,
   localLlmEnabled: true,
   localLlmModel: "qwen2.5:3b",
+  autoCloseOllama: true,
+  leaveOllamaRunning: false,
   piiDetection: true,
   duplicateDetection: true,
   hashing: true,

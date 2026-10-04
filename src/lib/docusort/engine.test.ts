@@ -103,6 +103,38 @@ describe("local LLM analysis", () => {
     assert.equal(rec.available, true);
     assert.ok(rec.reasons.some((reason) => /desktop app/i.test(reason)));
   });
+
+  it("honors a persisted installer skip choice without calling Ollama", async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    let modelCalls = 0;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        docusortOllama: {
+          getSetupChoice: async () => "skip",
+          analyze: async () => {
+            modelCalls += 1;
+            throw new Error("Should not call Ollama after skip");
+          },
+        },
+      },
+    });
+
+    try {
+      const rec = await analyzeWithLocalLlm({
+        filename: "Budget.txt",
+        text: "Annual budget forecast for Project Alpha in 2026.",
+        enabled: true,
+        localLlmEnabled: true,
+        model: "qwen2.5:3b",
+      });
+      assert.equal(modelCalls, 0);
+      assert.ok(rec.reasons.some((reason) => /setup was skipped/i.test(reason)));
+    } finally {
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
 });
 
 describe("classification", () => {
