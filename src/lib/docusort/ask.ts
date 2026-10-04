@@ -20,13 +20,49 @@ export interface AskMatch {
   reason: string;
 }
 
+const STOP_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "at",
+  "be",
+  "by",
+  "do",
+  "find",
+  "for",
+  "from",
+  "give",
+  "how",
+  "in",
+  "is",
+  "it",
+  "me",
+  "my",
+  "of",
+  "on",
+  "show",
+  "the",
+  "to",
+  "what",
+  "when",
+  "where",
+  "which",
+  "with",
+  "was",
+  "were",
+  "who",
+  "why",
+  "you",
+]);
+
 function normalize(value: string): string[] {
   return value
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter((part) => part.length > 1 && !STOP_WORDS.has(part));
 }
 
 function cleanText(value?: string): string {

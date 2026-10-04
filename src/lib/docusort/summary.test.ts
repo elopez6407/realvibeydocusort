@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { summarizeDocument } from "./summary.ts";
 
 test("summarizeDocument condenses extracted content into a useful one-line summary", () => {
