@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Check, Pencil, ShieldAlert, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { WizardChrome } from "../wizard-chrome";
+import { askFiles } from "@/lib/docusort/ask";
 import { duplicateLabel } from "@/lib/docusort/duplicates";
 import { piiLabel } from "@/lib/docusort/pii";
 import { useDocuStore } from "@/lib/docusort/store";
@@ -17,16 +18,26 @@ export function PreviewScreen() {
   const setPiiAction = useDocuStore((s) => s.setPiiAction);
   const [editing, setEditing] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [askQ, setAskQ] = useState("");
+
+  const askMatches = useMemo(() => {
+    if (!askQ.trim()) return [];
+    return askFiles(records, askQ);
+  }, [records, askQ]);
 
   const visible = useMemo(() => {
+    const keyset = new Set(askMatches.map((m) => m.id));
     return records.filter((r) => {
+      if (askQ.trim()) {
+        if (!keyset.has(r.id)) return false;
+      }
       if (q) {
         const hay = `${r.originalName} ${r.proposedName} ${r.tags.join(" ")}`.toLowerCase();
         if (!hay.includes(q.toLowerCase())) return false;
       }
       return true;
     });
-  }, [records, q]);
+  }, [askMatches, askQ, q, records]);
 
   const piiCount = records.filter((r) => r.pii.length).length;
 
@@ -40,15 +51,31 @@ export function PreviewScreen() {
         onContinue={startProcess}
         continueLabel="Process files"
       >
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="mb-4 grid gap-3 lg:grid-cols-[1.1fr_1.3fr]">
           <input
             type="search"
             aria-label="Search files by name or tag"
             placeholder="Search by file name or tag"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="h-11 flex-1 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm"
+            className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm"
           />
+          <div className="rounded-[var(--radius-md)] border border-border bg-surface p-2">
+            <label className="mb-1 block text-[10px] uppercase tracking-wide text-muted">Ask Your Files</label>
+            <input
+              type="search"
+              aria-label="Ask Your Files"
+              placeholder="e.g. show me electrical invoices"
+              value={askQ}
+              onChange={(e) => setAskQ(e.target.value)}
+              className="h-10 w-full rounded-[var(--radius-sm)] border border-border bg-bg px-3 text-sm"
+            />
+            {askQ.trim() ? (
+              <p className="mt-2 text-xs text-muted">
+                {askMatches.length ? `${askMatches[0].reason} (${askMatches.length} result${askMatches.length === 1 ? "" : "s"})` : "No direct matches found."}
+              </p>
+            ) : null}
+          </div>
         </div>
         <ul className="grid gap-3">
           {visible.map((rec) => (
