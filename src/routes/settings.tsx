@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { FieldLabel } from "@/components/help-tip";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/theme-provider";
 import { ALL_CATEGORIES } from "@/lib/docusort/classify";
+import { getOllamaSetupChoice, installLocalOllama, listLocalLlmModels, pullLocalLlmModel } from "@/lib/docusort/local-llm";
 import { downloadText } from "@/lib/docusort/output";
-import { listLocalLlmModels } from "@/lib/docusort/local-llm";
 import { useDocuStore } from "@/lib/docusort/store";
-import type { UiScale } from "@/lib/docusort/types";
+import { APP_VERSION, type UiScale } from "@/lib/docusort/types";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
 
@@ -24,9 +24,14 @@ function SettingsPage() {
   const { theme, setTheme, scale, setScale } = useTheme();
   const [profileName, setProfileName] = useState("");
   const [category, setCategory] = useState("");
-  const [checkingOllama, setCheckingOllama] = useState(false);
-  const [ollamaStatus, setOllamaStatus] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
+  const [ollamaWorking, setOllamaWorking] = useState(false);
+  const [ollamaStatus, setOllamaStatus] = useState("");
+  const [setupChoice, setSetupChoice] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getOllamaSetupChoice().then(setSetupChoice).catch(() => setSetupChoice(null));
+  }, []);
 
   return (
     <AppShell title="Settings">
@@ -75,13 +80,24 @@ function SettingsPage() {
           </label>
         </Section>
 
+        <Section title="Before you start">
+          <div className="rounded-[var(--radius-md)] border border-border bg-surface p-4 text-sm text-muted">
+            <p className="font-medium text-fg">What do I need?</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Windows 11 or a recent Linux desktop.</li>
+              <li>A folder of documents to organize.</li>
+              <li>Optional: Ollama installed for local AI-powered suggestions.</li>
+              <li>Enough free disk space for model downloads if you use Ollama.</li>
+            </ul>
+          </div>
+        </Section>
+
         <Section title="Local LLM">
           <label className="flex items-center justify-between gap-3 text-sm">
             <span>
               <span className="block font-medium">Use Ollama for document analysis</span>
               <span className="mt-1 block text-muted">
-                The model runs on this computer. If Ollama or the selected model is unavailable, DocuSort uses its
-                built-in rule-based analyzer.
+                Ollama runs on this computer. If it is unavailable, DocuSort uses its built-in rule-based analyzer.
               </span>
             </span>
             <input
@@ -92,7 +108,7 @@ function SettingsPage() {
             />
           </label>
           <label className="mt-4 flex flex-col gap-2 text-sm">
-            Ollama model name
+            Model name
             <input
               className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 font-mono"
               value={settings.localLlmModel}
@@ -101,30 +117,97 @@ function SettingsPage() {
               placeholder="qwen2.5:3b"
             />
           </label>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              disabled={checkingOllama || !settings.localLlmEnabled || !settings.localLlmModel.trim()}
+              disabled={ollamaWorking}
               onClick={async () => {
-                setCheckingOllama(true);
+                setOllamaWorking(true);
+                try {
+                  const message = await installLocalOllama();
+                  setSetupChoice("install-requested");
+                  setOllamaStatus(message);
+                } catch (error) {
+                  setOllamaStatus(error instanceof Error ? error.message : "Could not start the Ollama installer.");
+                } finally {
+                  setOllamaWorking(false);
+                }
+              }}
+            >
+              Install or reopen Ollama installer
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={ollamaWorking || !settings.localLlmEnabled}
+              onClick={async () => {
+                setOllamaWorking(true);
                 try {
                   const models = await listLocalLlmModels();
+                  setSetupChoice("available");
                   setOllamaStatus(
                     models.includes(settings.localLlmModel.trim())
                       ? `Connected; ${settings.localLlmModel.trim()} is installed.`
-                      : `Connected, but ${settings.localLlmModel.trim()} is not installed. Run: ollama pull ${settings.localLlmModel.trim()}`,
+                      : `Connected, but ${settings.localLlmModel.trim()} is missing. Download it below.`,
                   );
                 } catch (error) {
                   setOllamaStatus(error instanceof Error ? error.message : "Could not connect to Ollama.");
                 } finally {
-                  setCheckingOllama(false);
+                  setOllamaWorking(false);
                 }
               }}
             >
-              {checkingOllama ? "Checking…" : "Check Ollama"}
+              Check Ollama
             </Button>
-            {ollamaStatus ? <p role="status" className="text-sm text-muted">{ollamaStatus}</p> : null}
+            <Button
+              disabled={ollamaWorking || !settings.localLlmEnabled || !settings.localLlmModel.trim()}
+              onClick={async () => {
+                setOllamaWorking(true);
+                setOllamaStatus(`Downloading ${settings.localLlmModel.trim()}; this may take a while.`);
+                try {
+                  await pullLocalLlmModel(settings.localLlmModel.trim());
+                  setSetupChoice("model-ready");
+                  setOllamaStatus(`${settings.localLlmModel.trim()} is ready for local analysis.`);
+                } catch (error) {
+                  setOllamaStatus(error instanceof Error ? error.message : "Could not download the model.");
+                } finally {
+                  setOllamaWorking(false);
+                }
+              }}
+            >
+              Download selected model
+            </Button>
           </div>
+          {setupChoice === "skip" ? (
+            <p className="mt-2 text-xs text-muted">Ollama was skipped during setup. You can start its installer here any time.</p>
+          ) : null}
+          {ollamaStatus ? <p role="status" className="mt-3 text-sm text-muted">{ollamaStatus}</p> : null}
+        </Section>
+
+        <Section title="AI Resource Management">
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="block font-medium">Automatically close Ollama when DocuSort started it</span>
+              <span className="mt-1 block text-muted">This frees resources after analysis when the app started Ollama itself.</span>
+            </span>
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-fg"
+              checked={settings.autoCloseOllama}
+              onChange={(e) => patch({ autoCloseOllama: e.target.checked })}
+            />
+          </label>
+          <label className="mt-4 flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="block font-medium">Leave Ollama running after analysis</span>
+              <span className="mt-1 block text-muted">Useful when you want to reuse the local AI engine between sessions.</span>
+            </span>
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-fg"
+              checked={settings.leaveOllamaRunning}
+              onChange={(e) => patch({ leaveOllamaRunning: e.target.checked })}
+            />
+          </label>
         </Section>
 
         <Section title="Profiles">
@@ -226,7 +309,7 @@ function SettingsPage() {
           </label>
           {settings.developerMode ? (
             <p className="mt-3 font-mono text-xs text-muted">
-              Version 1.0.0 · engine local · hashing {settings.hashing ? "on" : "off"} · SortAI{" "}
+              Version {APP_VERSION} · engine local · hashing {settings.hashing ? "on" : "off"} · SortAI{" "}
               {settings.sortAiEnabled ? "on" : "off"}
             </p>
           ) : null}
