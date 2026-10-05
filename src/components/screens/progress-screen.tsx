@@ -1,17 +1,17 @@
 import { Pause, Play, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { useDocuStore } from "@/lib/docusort/store";
 
 const statusMessages = [
-  "Good things take time. We\'re organizing your files now.",
+  "Good things take time. We're organizing your files now.",
   "Your computer is working hard behind the scenes.",
-  "We\'re analyzing document contents.",
-  "We\'re generating categories and tags.",
-  "We\'re building your search index.",
-  "We\'re creating summaries.",
-  "We\'re searching for duplicate files.",
-  "We\'re extracting useful information.",
+  "We're analyzing document contents.",
+  "We're generating categories and tags.",
+  "We're building your search index.",
+  "We're creating summaries.",
+  "We're searching for duplicate files.",
+  "We're extracting useful information.",
   "Almost there. Thanks for your patience.",
 ];
 
@@ -36,6 +36,7 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
   const pct = total ? Math.round((processed / total) * 100) : 8;
   const [messageIndex, setMessageIndex] = useState(0);
   const [tipIndex, setTipIndex] = useState(0);
+  const startedAt = useRef(Date.now());
 
   useEffect(() => {
     const interval = window.setInterval(() => setMessageIndex((i) => (i + 1) % statusMessages.length), 3500);
@@ -50,6 +51,11 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
   const performanceModeActive = settings.performance === "deep" || settings.cpu !== "low" || settings.memory !== "conservative";
   const statusText = useMemo(() => statusMessages[messageIndex], [messageIndex]);
   const tipText = useMemo(() => processingTips[tipIndex], [tipIndex]);
+  const estimatedRemaining = processed > 0 && processed < total
+    ? formatDuration(((Date.now() - startedAt.current) / processed) * (total - processed))
+    : processed >= total && total > 0
+      ? "Less than a minute"
+      : "Calculating…";
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-xl flex-col justify-center px-4 py-16">
@@ -68,11 +74,12 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
       <p className="mt-3 text-muted">
         DocuSort is hard at work organizing your files. Large sorting jobs may temporarily increase CPU, memory, storage, and AI usage. It is normal for your computer to become warmer, for fans to become louder, or for your system to feel slightly slower while processing.
       </p>
-      <p className="mt-3 text-sm text-fg/90">{statusText}</p>
+      <p className="mt-3 text-sm text-fg/90" role="status" aria-live="polite">{statusText}</p>
       <div className="mt-8">
         <div
           className="h-2 overflow-hidden rounded-full bg-surface-2"
           role="progressbar"
+          aria-label="File processing progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
@@ -85,6 +92,7 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <Stat label="Processed" value={processed} />
           <Stat label="Remaining" value={progress?.remaining ?? total} />
+          <Stat label="Estimated time remaining" value={estimatedRemaining} wide />
           <Stat label="Current" value={progress?.currentFile || "—"} wide />
           <Stat label="Errors" value={progress?.errors ?? 0} />
           <Stat label="Stage" value={progress?.stage || "Starting…"} wide />
@@ -118,6 +126,16 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
       </div>
     </div>
   );
+}
+
+function formatDuration(milliseconds: number): string {
+  const seconds = Math.max(1, Math.ceil(milliseconds / 1000));
+  if (seconds < 60) return "Less than a minute";
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return `${hours}h ${remainingMinutes}m remaining`;
 }
 
 function Stat({ label, value, wide }: { label: string; value: string | number; wide?: boolean }) {

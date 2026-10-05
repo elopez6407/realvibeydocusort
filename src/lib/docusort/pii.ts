@@ -29,28 +29,42 @@ function maskKeepLast(value: string, keep = 4): string {
   return `${value.slice(0, 2)}***`;
 }
 
-const PATTERNS: { kind: PiiKind; re: RegExp; confidence: PiiConfidence; validate?: (m: string) => boolean }[] = [
+const PATTERNS: {
+  kind: PiiKind;
+  re: RegExp;
+  confidence: PiiConfidence;
+  context?: RegExp;
+  requireContext?: boolean;
+  validate?: (m: string) => boolean;
+}[] = [
   {
     kind: "ssn",
     re: /\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g,
-    confidence: "HIGH",
+    confidence: "MEDIUM",
+    context: /\b(ssn|social security|taxpayer identification)\b/i,
   },
   {
     kind: "ssn",
     re: /\b(?!000|666|9\d{2})\d{3}(?!00)\d{2}(?!0000)\d{4}\b/g,
-    confidence: "MEDIUM",
+    confidence: "HIGH",
+    context: /\b(ssn|social security|taxpayer identification)\b/i,
+    requireContext: true,
     validate: (m) => m.length === 9,
   },
   {
     kind: "creditCard",
     re: /\b(?:\d[ -]*?){13,19}\b/g,
     confidence: "HIGH",
+    context: /\b(credit card|card number|payment card|visa|mastercard|amex)\b/i,
+    requireContext: true,
     validate: luhnOk,
   },
   {
     kind: "taxId",
     re: /\b\d{2}-\d{7}\b/g,
-    confidence: "MEDIUM",
+    confidence: "HIGH",
+    context: /\b(ein|employer identification|tax id|taxpayer identification)\b/i,
+    requireContext: true,
   },
   {
     kind: "email",
@@ -61,6 +75,8 @@ const PATTERNS: { kind: PiiKind; re: RegExp; confidence: PiiConfidence; validate
     kind: "phone",
     re: /\b(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b/g,
     confidence: "MEDIUM",
+    context: /\b(phone|telephone|tel|mobile|cell|fax|contact|call)\b/i,
+    requireContext: true,
   },
   {
     kind: "passport",
@@ -80,7 +96,9 @@ const PATTERNS: { kind: PiiKind; re: RegExp; confidence: PiiConfidence; validate
   {
     kind: "address",
     re: /\b\d{1,5}\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr)\b/g,
-    confidence: "LOW",
+    confidence: "MEDIUM",
+    context: /\b(address|mailing|residence|located at|lives at)\b/i,
+    requireContext: true,
   },
 ];
 
@@ -94,6 +112,8 @@ export function detectPii(text: string): PiiDetection[] {
       const raw = match[1] ?? match[0];
       if (spec.validate && !spec.validate(raw)) continue;
       if (spec.kind === "creditCard" && raw.replace(/\D/g, "").length < 13) continue;
+      const context = text.slice(Math.max(0, match.index - 80), Math.min(text.length, re.lastIndex + 80));
+      if (spec.requireContext && spec.context && !spec.context.test(context)) continue;
       const key = `${spec.kind}:${maskKeepLast(raw)}`;
       const existing = found.get(key);
       if (existing) {
@@ -101,7 +121,7 @@ export function detectPii(text: string): PiiDetection[] {
       } else {
         found.set(key, {
           kind: spec.kind,
-          confidence: spec.confidence,
+          confidence: spec.context ? (spec.context.test(context) ? spec.confidence : "LOW") : spec.confidence,
           masked: maskKeepLast(raw),
           count: 1,
         });

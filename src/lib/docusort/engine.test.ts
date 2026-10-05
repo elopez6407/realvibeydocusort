@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { classifyDocument } from "./classify.ts";
 import { detectPii } from "./pii.ts";
+import { selectDocumentDate } from "./document-date.ts";
 import { applyFilenameRules, detectVersion } from "./naming.ts";
 import { assertSafeRelativePath, sanitizeSegment } from "./paths.ts";
 import { runSortAi } from "./sortai.ts";
@@ -31,6 +32,14 @@ describe("PII", () => {
       hits.some((h) => h.kind === "creditCard"),
       false,
     );
+  });
+  it("ignores an unlabelled nine-digit reference that resembles an SSN", () => {
+    const hits = detectPii("Reference number 078051120 is printed on page 2.");
+    assert.equal(hits.some((hit) => hit.kind === "ssn"), false);
+  });
+  it("requires context before treating ordinary phone-like numbers as PII", () => {
+    assert.equal(detectPii("Invoice reference 401-555-1234").some((hit) => hit.kind === "phone"), false);
+    assert.equal(detectPii("Contact phone: 401-555-1234").some((hit) => hit.kind === "phone"), true);
   });
 });
 
@@ -135,12 +144,88 @@ describe("local LLM analysis", () => {
       else Reflect.deleteProperty(globalThis, "window");
     }
   });
+
+  it("does not call the desktop bridge when SortAI or Ollama is disabled", async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    let bridgeCalls = 0;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        docusortOllama: {
+          getSetupChoice: async () => {
+            bridgeCalls += 1;
+            return null;
+          },
+          analyze: async () => {
+            bridgeCalls += 1;
+            return {};
+          },
+        },
+      },
+    });
+
+    try {
+      for (const options of [
+        { enabled: false, localLlmEnabled: true },
+        { enabled: true, localLlmEnabled: false },
+      ]) {
+        await analyzeWithLocalLlm({
+          filename: "Budget.txt",
+          text: "Annual budget forecast for Project Alpha in 2026.",
+          ...options,
+          model: "qwen2.5:3b",
+        });
+      }
+      assert.equal(bridgeCalls, 0);
+    } finally {
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
 });
 
 describe("classification", () => {
   it("classifies invoices", () => {
     const c = classifyDocument("Invoice for electrical work. Amount due. Bill to facilities.", "final_document.docx");
     assert.equal(c.category, "Invoices");
+  });
+  it("does not classify from a single weak keyword", () => {
+    assert.equal(classifyDocument("budget", "notes.txt").category, "Unknown");
+    assert.equal(classifyDocument("", "invoice.pdf").category, "Unknown");
+  });
+});
+
+describe("contextual document dates", () => {
+  it("prefers an invoice date over copyright and due dates", () => {
+    const date = selectDocumentDate(
+      "Copyright 2020. Invoice date: 2026-10-02. Payment due date: 2026-10-30.",
+      "invoice.pdf",
+    );
+    assert.equal(date?.iso, "2026-10-02");
+    assert.equal(date?.source, "document context");
+  });
+
+  it("does not guess between unrelated dates", () => {
+    assert.equal(selectDocumentDate("This report references 2024-04-01 and 2025-05-02.", "report.pdf"), undefined);
+  });
+
+  it("accepts a single unambiguous document date", () => {
+    assert.equal(selectDocumentDate("Meeting notes for 2026-03-15.", "meeting.pdf")?.iso, "2026-03-15");
+  });
+
+  it("accepts unambiguous numeric day-first and month-first dates", () => {
+    assert.equal(selectDocumentDate("Issued 13/04/2026.", "letter.pdf")?.iso, "2026-04-13");
+    assert.equal(selectDocumentDate("Issued 04/13/2026.", "letter.pdf")?.iso, "2026-04-13");
+  });
+
+  it("does not guess the locale of an ambiguous numeric date", () => {
+    assert.equal(selectDocumentDate("Issued 03/04/2026.", "letter.pdf"), undefined);
+  });
+
+  it("uses an unambiguous filename date only as a fallback", () => {
+    const date = selectDocumentDate("Copyright 2022.", "invoice_2026-10-02.pdf");
+    assert.equal(date?.iso, "2026-10-02");
+    assert.equal(date?.source, "filename");
   });
 });
 

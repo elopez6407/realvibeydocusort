@@ -6,12 +6,33 @@ export interface LocalLlmRecommendation extends AiRecommendation {
   dateIso?: string;
 }
 
+export interface OllamaStatus {
+  installed: boolean;
+  running: boolean;
+  models: string[];
+  modelAvailable: boolean;
+  error?: string;
+}
+
 interface OllamaBridge {
+  recognizeImage: (input: { bytes: Uint8Array }) => Promise<{ text: string; confidence: number }>;
+  getStatus: (input: { model: string }) => Promise<OllamaStatus>;
   listModels: () => Promise<string[]>;
   analyze: (input: { model: string; filename: string; text: string }) => Promise<unknown>;
   pullModel: (input: { model: string }) => Promise<{ model: string; status: string }>;
   getSetupChoice: () => Promise<string | null>;
   installOllama: () => Promise<string>;
+}
+
+export interface AnalysisRequest {
+  filename: string;
+  text: string;
+  model: string;
+}
+
+export interface AnalysisProvider {
+  readonly id: "rules" | "ollama";
+  analyze(request: AnalysisRequest): Promise<LocalLlmRecommendation>;
 }
 
 declare global {
@@ -21,13 +42,15 @@ declare global {
 }
 
 export function parseLocalLlmRecommendation(value: unknown): LocalLlmRecommendation {
-  if (!value || typeof value !== "object") throw new Error("Invalid local model result.");
+  if (!value || typeof value !== "object") {
+    throw new Error("DS-AI-1001: Ollama returned an empty or unreadable analysis. Check the selected model and retry.");
+  }
   const result = value as Record<string, unknown>;
   const semanticName = typeof result.semanticName === "string" ? result.semanticName.trim() : "";
   const category = typeof result.category === "string" ? result.category : "";
   const confidence = Number(result.confidence);
   if (!semanticName || !ALL_CATEGORIES.includes(category) || !Number.isFinite(confidence)) {
-    throw new Error("Local model result is missing required fields.");
+    throw new Error("DS-AI-1001: Local model result is missing required fields. Check the selected model and retry.");
   }
 
   const tags = Array.isArray(result.tags)
@@ -50,6 +73,7 @@ export function parseLocalLlmRecommendation(value: unknown): LocalLlmRecommendat
     documentType: typeof result.documentType === "string" ? result.documentType.slice(0, 80) : category,
     relatedHint,
     dateIso,
+    engine: "ollama",
     available: true,
   };
 }
@@ -59,6 +83,13 @@ export async function listLocalLlmModels(): Promise<string[]> {
     throw new Error("Ollama is available from the DocuSort desktop app, not a regular browser tab.");
   }
   return window.docusortOllama.listModels();
+}
+
+export async function getLocalLlmStatus(model: string): Promise<OllamaStatus> {
+  if (typeof window === "undefined" || !window.docusortOllama) {
+    throw new Error("SortAI connection status is available from the DocuSort desktop app.");
+  }
+  return window.docusortOllama.getStatus({ model });
 }
 
 function desktopBridge(): OllamaBridge {
@@ -80,6 +111,36 @@ export async function pullLocalLlmModel(model: string): Promise<void> {
   await desktopBridge().pullModel({ model });
 }
 
+const rulesProvider: AnalysisProvider = {
+  id: "rules",
+  async analyze(request) {
+    return runSortAi({
+      filename: request.filename,
+      text: request.text,
+      enabled: true,
+    });
+  },
+};
+
+function ollamaProvider(bridge: OllamaBridge): AnalysisProvider {
+  return {
+    id: "ollama",
+    async analyze(request) {
+      const setupChoice = await bridge.getSetupChoice();
+      if (setupChoice === "skip") {
+        throw new Error("Ollama setup was skipped.");
+      }
+      return parseLocalLlmRecommendation(
+        await bridge.analyze({
+          model: request.model.trim(),
+          filename: request.filename,
+          text: request.text.slice(0, 20000),
+        }),
+      );
+    },
+  };
+}
+
 export async function analyzeWithLocalLlm(options: {
   filename: string;
   text: string;
@@ -87,32 +148,32 @@ export async function analyzeWithLocalLlm(options: {
   localLlmEnabled: boolean;
   model: string;
 }): Promise<LocalLlmRecommendation> {
-  const ruleBased = (reason?: string) => {
-    const result = runSortAi({
-      filename: options.filename,
-      text: options.text,
-      enabled: options.enabled,
-    });
+  const request = {
+    filename: options.filename,
+    text: options.text,
+    model: options.model,
+  };
+  const ruleBased = async (reason?: string) => {
+    const result = await rulesProvider.analyze(request);
     return reason ? { ...result, reasons: [...result.reasons, reason] } : result;
   };
 
-  if (!options.enabled) return ruleBased();
-  if (!options.localLlmEnabled) return ruleBased("Ollama is disabled; used built-in rule-based analysis.");
+  if (!options.enabled) {
+    return runSortAi({
+      filename: options.filename,
+      text: options.text,
+      enabled: false,
+    });
+  }
+  if (!options.localLlmEnabled) {
+    return ruleBased("Ollama is disabled; used built-in rule-based analysis.");
+  }
   if (typeof window === "undefined" || !window.docusortOllama) {
     return ruleBased("Ollama is available in the DocuSort desktop app; used built-in rule-based analysis.");
   }
 
   try {
-    const setupChoice = await window.docusortOllama.getSetupChoice();
-    if (setupChoice === "skip") {
-      return ruleBased("Ollama setup was skipped; used built-in rule-based analysis.");
-    }
-    const result = await window.docusortOllama.analyze({
-      model: options.model.trim(),
-      filename: options.filename,
-      text: options.text.slice(0, 20000),
-    });
-    return parseLocalLlmRecommendation(result);
+    return await ollamaProvider(window.docusortOllama).analyze(request);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Ollama analysis failed.";
     return ruleBased(`${message} Used built-in rule-based analysis instead.`);

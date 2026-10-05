@@ -43,3 +43,11 @@ test("ask-files defaults to the best relevant matches when no query is supplied"
   assert.equal(matches.length, 3);
   assert.equal(matches[0]?.id, "1");
 });
+
+test("ask-files searches document summaries", () => {
+  const matches = askFiles(
+    [{ ...records[0], summary: "Medical bill from Rhode Island Hospital" }],
+    "Rhode Island Hospital",
+  );
+  assert.deepEqual(matches.map((match) => match.id), ["1"]);
+});

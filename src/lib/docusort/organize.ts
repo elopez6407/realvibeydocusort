@@ -83,7 +83,8 @@ export function folderFor(record: FileRecord, settings: AppSettings): string {
   if (strategy === "fileType") return KIND_FOLDER[record.fileKind];
 
   if (strategy === "date") {
-    const { year, month, quarter } = monthName(record.dateUsed ?? record.modifiedDate);
+    if (!record.dateUsed) return "Undated";
+    const { year, month, quarter } = monthName(record.dateUsed);
     if (settings.dateLayout === "yearQuarter") return `${year}/${quarter}`;
     return `${year}/${month}`;
   }
@@ -125,6 +126,31 @@ export function proposeLocation(record: FileRecord, settings: AppSettings): File
     bucket = "Duplicates";
     folder = "Exact";
     reasons.push("Exact duplicate by SHA-256; original copy stays in Organized");
+  } else if (
+    (record.fileKind === "image" || record.fileKind === "pdf") &&
+    !record.extractedText &&
+    record.extractedContentStatus !== "ok"
+  ) {
+    bucket = "Review";
+    folder = "Needs_Review";
+    reasons.push(
+      record.metadata.extractionError
+        ? `Text extraction did not complete (${record.metadata.extractionError}); review the original file manually.`
+        : "No document text was extracted; review the original file manually.",
+    );
+  } else if (
+    record.metadata.ocrConfidence !== undefined &&
+    Number(record.metadata.ocrConfidence) < 55
+  ) {
+    bucket = "Review";
+    folder = "Needs_Review";
+    reasons.push(
+      `OCR confidence is low (${record.metadata.ocrConfidence}%); verify extracted text against the original before relying on suggestions.`,
+    );
+  } else if (record.classificationConfidence < 65) {
+    bucket = "Review";
+    folder = "Needs_Review";
+    reasons.push("Classification confidence is low; routed to review instead of guessing.");
   }
 
   folder = applyFolderStyle(folder, settings.folderNaming);

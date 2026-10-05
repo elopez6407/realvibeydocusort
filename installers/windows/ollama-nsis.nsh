@@ -21,3 +21,15 @@
 
   docusort_ollama_done:
 !macroend
+
+!macro customUnInstall
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also remove DocuSort settings and diagnostic logs? Your source documents and downloaded output archives are outside this folder and will not be removed." IDNO docusort_keep_user_data
+  RMDir /r "$APPDATA\DocuSort"
+  DeleteRegKey HKCU "Software\DocuSort"
+  Goto docusort_done_user_data
+
+  docusort_keep_user_data:
+    DetailPrint "Keeping DocuSort settings and diagnostic logs."
+
+  docusort_done_user_data:
+!macroend

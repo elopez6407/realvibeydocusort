@@ -5,6 +5,7 @@ export interface AskFileRecord {
   tags?: string[];
   extractedText?: string;
   proposedName?: string;
+  summary?: string;
   ai?: {
     semanticName?: string;
     documentType?: string;
@@ -92,6 +93,7 @@ export function askFiles(records: AskFileRecord[], query: string): AskMatch[] {
       ...(record.tags ?? []),
       ...(record.ai?.tags ?? []),
       record.proposedName ?? "",
+      record.summary ?? "",
       cleanText(record.extractedText),
     ].join(" ");
 

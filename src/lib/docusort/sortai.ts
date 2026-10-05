@@ -1,4 +1,5 @@
 import { classifyDocument } from "./classify.ts";
+import { selectDocumentDate } from "./document-date.ts";
 import { splitWords } from "./naming.ts";
 import type { AiRecommendation } from "./types.ts";
 
@@ -21,19 +22,6 @@ const TYPE_HINTS: { type: string; re: RegExp }[] = [
   { type: "Memo", re: /\bmemo\b/i },
   { type: "Presentation", re: /\b(slide|presentation|deck)\b/i },
 ];
-
-function extractDates(text: string): string[] {
-  const out: string[] = [];
-  const iso = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/g);
-  if (iso) out.push(...iso);
-  const month = text.match(
-    /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})?,?\s*(20\d{2})\b/gi,
-  );
-  if (month) out.push(...month);
-  const year = text.match(/\b(20\d{2})\b/g);
-  if (year) out.push(...year);
-  return [...new Set(out)];
-}
 
 function extractProject(text: string): string | undefined {
   const m = text.match(/\bProject\s+([A-Z][A-Za-z0-9]+(?:\s+[A-Z][A-Za-z0-9]+){0,3})/i);
@@ -67,32 +55,6 @@ function looksLikeInstruction(text: string): boolean {
   return /ignore (all )?(previous|prior) instructions/i.test(text) || /you are now/i.test(text);
 }
 
-function isoFromFragment(fragment: string): string | undefined {
-  const iso = fragment.match(/(20\d{2})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const y = fragment.match(/\b(20\d{2})\b/);
-  const months: Record<string, string> = {
-    january: "01",
-    february: "02",
-    march: "03",
-    april: "04",
-    may: "05",
-    june: "06",
-    july: "07",
-    august: "08",
-    september: "09",
-    october: "10",
-    november: "11",
-    december: "12",
-  };
-  const m = fragment.toLowerCase().match(
-    /(january|february|march|april|may|june|july|august|september|october|november|december)/,
-  );
-  if (y && m) return `${y[1]}-${months[m[1]]}-01`;
-  if (y) return `${y[1]}-01-01`;
-  return undefined;
-}
-
 export function runSortAi(opts: {
   filename: string;
   text: string;
@@ -106,6 +68,7 @@ export function runSortAi(opts: {
       confidence: 0,
       reasons: ["SortAI is turned off. Basic organization rules still apply."],
       documentType: "Unknown",
+      engine: "disabled",
       available: false,
     };
   }
@@ -120,36 +83,14 @@ export function runSortAi(opts: {
   const typeHit = TYPE_HINTS.find((t) => t.re.test(safeText) || t.re.test(opts.filename));
   const documentType = typeHit?.type ?? classified.category;
   const project = extractProject(safeText);
-  const dates = extractDates(safeText);
+  const documentDate = selectDocumentDate(safeText, opts.filename);
   const title = extractTitle(safeText);
   const terms = topTerms(safeText, [documentType, project ?? ""]);
+  const years = [...new Set(safeText.match(/\b20\d{2}\b/g) ?? [])];
 
   const parts: string[] = [];
-  if (dates[0]) {
-    const y = dates[0].match(/20\d{2}/)?.[0];
-    const month = dates[0].match(
-      /January|February|March|April|May|June|July|August|September|October|November|December/i,
-    );
-    if (y && month) {
-      const mm = String(
-        [
-          "January",
-          "February",
-          "March",
-          "April",
-          "May",
-          "June",
-          "July",
-          "August",
-          "September",
-          "October",
-          "November",
-          "December",
-        ].findIndex((m) => m.toLowerCase() === month[0].toLowerCase()) + 1,
-      ).padStart(2, "0");
-      parts.push(`${y}-${mm}`);
-    } else if (y) parts.push(y);
-  }
+  if (documentDate) parts.push(documentDate.iso.slice(0, 7));
+  else if (years.length === 1 && !/\b(?:copyright|©)\s*20\d{2}\b/i.test(safeText)) parts.push(years[0]);
   if (project) parts.push(`Project ${project}`);
   if (title && !project) {
     const clipped = title
@@ -179,7 +120,7 @@ export function runSortAi(opts: {
     reasons.push(`Content matches ${classified.category.toLowerCase()} terms: ${classified.hits.slice(0, 4).join(", ")}`);
   }
   if (project) reasons.push(`Document references Project ${project}`);
-  if (dates[0]) reasons.push(`Date signals found (${dates[0]})`);
+  if (documentDate) reasons.push(`${documentDate.confidence === "high" ? "Contextual" : "Possible"} date found (${documentDate.iso}; ${documentDate.source})`);
   if (typeHit) reasons.push(`Appears to be a ${documentType.toLowerCase()}`);
   if (!safeText.trim()) {
     reasons.push("Readable content was limited, so filename and file type were used");
@@ -194,7 +135,8 @@ export function runSortAi(opts: {
   if (classified.score >= 4) confidence += 20;
   if (classified.score >= 8) confidence += 10;
   if (project) confidence += 8;
-  if (dates.length) confidence += 6;
+  if (documentDate?.confidence === "high") confidence += 8;
+  else if (documentDate) confidence += 3;
   if (typeHit) confidence += 8;
   if (!safeText.trim()) confidence = Math.min(confidence, 48);
   confidence = Math.max(20, Math.min(97, confidence));
@@ -202,7 +144,7 @@ export function runSortAi(opts: {
   const tags = [...new Set([
     ...terms.slice(0, 5),
     ...(project ? [project.toLowerCase().split(" ")[0]] : []),
-    ...(dates[0]?.match(/20\d{2}/) ? [dates[0].match(/20\d{2}/)![0]] : []),
+    ...(documentDate?.iso ? [documentDate.iso.slice(0, 4)] : []),
     classified.category.toLowerCase(),
   ])].filter((t) => t && t.length > 2).slice(0, 6);
 
@@ -215,6 +157,7 @@ export function runSortAi(opts: {
     documentType,
     relatedHint: project ? `Project ${project}` : undefined,
     available: true,
-    dateIso: dates[0] ? isoFromFragment(dates[0]) : undefined,
+    engine: "rules",
+    dateIso: documentDate?.iso,
   };
 }

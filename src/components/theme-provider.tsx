@@ -11,13 +11,19 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function resolveTheme(theme: ThemeMode, prefersDark: boolean): "light" | "dark" {
+  if (theme === "system") return prefersDark ? "dark" : "light";
+  return theme === "dark" ? "dark" : "light";
+}
+
 function readStored(): { theme: ThemeMode; scale: UiScale } {
   try {
     const raw = localStorage.getItem("docusort-appearance");
     if (!raw) return { theme: "system", scale: "100" };
-    const parsed = JSON.parse(raw) as { theme?: ThemeMode; scale?: UiScale };
+    const parsed = JSON.parse(raw) as { theme?: ThemeMode; scale?: UiScale; highContrast?: boolean };
+    const theme = parsed.highContrast === true ? "high-contrast" : parsed.theme ?? "system";
     return {
-      theme: parsed.theme ?? "system",
+      theme,
       scale: parsed.scale ?? "100",
     };
   } catch {
@@ -27,8 +33,9 @@ function readStored(): { theme: ThemeMode; scale: UiScale } {
 
 function apply(theme: ThemeMode, scale: UiScale) {
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const resolved = theme === "system" ? (prefersDark ? "dark" : "light") : theme;
+  const resolved = resolveTheme(theme, prefersDark);
   document.documentElement.classList.toggle("dark", resolved === "dark");
+  document.documentElement.classList.toggle("high-contrast", theme === "high-contrast");
   document.documentElement.dataset.scale = scale;
   document.documentElement.style.colorScheme = resolved;
 }
@@ -43,16 +50,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setThemeState(stored.theme);
     setScaleState(stored.scale);
     apply(stored.theme, stored.scale);
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    setResolved(stored.theme === "system" ? (prefersDark ? "dark" : "light") : stored.theme);
+    setResolved(resolveTheme(stored.theme, window.matchMedia("(prefers-color-scheme: dark)").matches));
   }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
       apply(theme, scale);
-      const prefersDark = mq.matches;
-      setResolved(theme === "system" ? (prefersDark ? "dark" : "light") : theme);
+      setResolved(resolveTheme(theme, mq.matches));
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
@@ -67,8 +72,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setThemeState(t);
         localStorage.setItem("docusort-appearance", JSON.stringify({ theme: t, scale }));
         apply(t, scale);
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        setResolved(t === "system" ? (prefersDark ? "dark" : "light") : t);
+        setResolved(resolveTheme(t, window.matchMedia("(prefers-color-scheme: dark)").matches));
       },
       setScale: (s) => {
         setScaleState(s);

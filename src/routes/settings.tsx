@@ -59,6 +59,7 @@ function SettingsPage() {
               <option value="system">System default</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
+              <option value="high-contrast">High contrast</option>
             </select>
           </label>
           <label className="mt-4 flex flex-col gap-2 text-sm">
@@ -92,18 +93,36 @@ function SettingsPage() {
           </div>
         </Section>
 
-        <Section title="Local LLM">
+        <Section title="SortAI">
           <label className="flex items-center justify-between gap-3 text-sm">
             <span>
-              <span className="block font-medium">Use Ollama for document analysis</span>
+              <span className="block font-medium">Enable SortAI analysis</span>
               <span className="mt-1 block text-muted">
-                Ollama runs on this computer. If it is unavailable, DocuSort uses its built-in rule-based analyzer.
+                Turn off to skip AI suggestions and use cautious local rules. DocuSort will not contact Ollama while disabled.
               </span>
             </span>
             <input
               type="checkbox"
               className="size-5 shrink-0 accent-fg"
-              checked={settings.localLlmEnabled}
+              checked={settings.sortAiEnabled}
+              onChange={(e) => patch({ sortAiEnabled: e.target.checked })}
+            />
+          </label>
+        </Section>
+
+        <Section title="Local LLM">
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="block font-medium">Use Ollama as the local SortAI engine</span>
+              <span className="mt-1 block text-muted">
+                Ollama runs on this computer. If it is unavailable, DocuSort continues with conservative local rules.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-fg"
+              checked={settings.localLlmEnabled && settings.sortAiEnabled}
+              disabled={!settings.sortAiEnabled}
               onChange={(e) => patch({ localLlmEnabled: e.target.checked })}
             />
           </label>
@@ -112,7 +131,7 @@ function SettingsPage() {
             <input
               className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 font-mono"
               value={settings.localLlmModel}
-              disabled={!settings.localLlmEnabled}
+              disabled={!settings.localLlmEnabled || !settings.sortAiEnabled}
               onChange={(e) => patch({ localLlmModel: e.target.value })}
               placeholder="qwen2.5:3b"
             />
@@ -120,7 +139,7 @@ function SettingsPage() {
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              disabled={ollamaWorking}
+              disabled={ollamaWorking || !settings.sortAiEnabled}
               onClick={async () => {
                 setOllamaWorking(true);
                 try {
@@ -138,7 +157,7 @@ function SettingsPage() {
             </Button>
             <Button
               variant="secondary"
-              disabled={ollamaWorking || !settings.localLlmEnabled}
+              disabled={ollamaWorking || !settings.localLlmEnabled || !settings.sortAiEnabled}
               onClick={async () => {
                 setOllamaWorking(true);
                 try {
@@ -159,7 +178,7 @@ function SettingsPage() {
               Check Ollama
             </Button>
             <Button
-              disabled={ollamaWorking || !settings.localLlmEnabled || !settings.localLlmModel.trim()}
+              disabled={ollamaWorking || !settings.localLlmEnabled || !settings.sortAiEnabled || !settings.localLlmModel.trim()}
               onClick={async () => {
                 setOllamaWorking(true);
                 setOllamaStatus(`Downloading ${settings.localLlmModel.trim()}; this may take a while.`);
