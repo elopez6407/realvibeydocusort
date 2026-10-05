@@ -1,0 +1,19 @@
+DocuSort third-party notices
+
+Tesseract.js 7.0.0
+Copyright its respective contributors.
+Licensed under the Apache License, Version 2.0.
+Source: https://github.com/naptha/tesseract.js
+
+English OCR trained data
+Package: @tesseract.js-data/eng 1.0.0 (4.0.0_best_int/eng.traineddata.gz)
+The trained data is distributed under the Apache License, Version 2.0.
+Source: https://github.com/naptha/tessdata
+
+PDF.js 4.10.38
+Copyright Mozilla and PDF.js contributors.
+Licensed under the Apache License, Version 2.0.
+Source: https://github.com/mozilla/pdf.js
+
+The Apache License 2.0 text is distributed with the packaged Tesseract.js
+dependency and is also available at https://www.apache.org/licenses/LICENSE-2.0.

@@ -116,7 +116,9 @@ export const ALL_CATEGORIES = [
 ];
 
 export function classifyDocument(text: string, filename: string): CategoryScore {
-  const hay = `${filename}\n${text}`.toLowerCase();
+  const content = text.toLowerCase();
+  const name = filename.toLowerCase();
+  const hay = `${name}\n${content}`;
   let best: CategoryScore = {
     category: "Unknown",
     detailed: "Unknown",
@@ -128,16 +130,22 @@ export function classifyDocument(text: string, filename: string): CategoryScore 
   for (const row of TAXONOMY) {
     const hits: string[] = [];
     let score = 0;
+    let filenameHit = false;
+    let contentHit = false;
     for (const kw of row.keywords) {
       if (hay.includes(kw)) {
         hits.push(kw);
         score += kw.length > 10 ? 3 : 2;
-        if (filename.toLowerCase().includes(kw)) score += 2;
+        if (name.includes(kw)) {
+          score += 2;
+          filenameHit = true;
+        }
+        if (content.includes(kw)) contentHit = true;
       }
     }
     if (score > best.score) {
       best = {
-        category: row.category,
+        category: score >= 5 && (hits.length >= 2 || (filenameHit && contentHit)) ? row.category : "Unknown",
         detailed: row.detailed,
         streamlined: row.streamlined,
         score,
@@ -157,6 +165,9 @@ export function classifyDocument(text: string, filename: string): CategoryScore 
         hits: ["spreadsheet"],
       };
     }
+  }
+  if (best.category === "Unknown") {
+    return { ...best, detailed: "Unknown", streamlined: "Work" };
   }
   return best;
 }

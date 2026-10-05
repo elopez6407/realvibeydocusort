@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { APP_VERSION } from "@/lib/docusort/types";
 
 export const Route = createFileRoute("/about")({ component: AboutPage });
 
@@ -13,6 +14,7 @@ function AboutPage() {
           </Link>
         </p>
         <h1 className="mt-4 font-display text-4xl">About DocuSort</h1>
+        <p className="mt-2 text-sm text-muted">DocuSort v{APP_VERSION}</p>
 
         <section className="mt-6 space-y-4 text-sm text-muted">
           <div>
@@ -37,7 +39,7 @@ function AboutPage() {
 
           <div>
             <h2 className="font-display text-2xl text-fg">AI and privacy</h2>
-            <p className="mt-2">DocuSort can use Ollama locally on your computer for AI-powered suggestions. When it is enabled, the analysis stays on your machine instead of requiring a cloud upload.</p>
+            <p className="mt-2">SortAI is DocuSort's document-understanding feature. It can use Ollama to run a local AI model on your computer. If Ollama is unavailable, DocuSort continues with cautious local rules and sends uncertain results to review. Document text is not sent to a cloud AI provider.</p>
           </div>
         </section>
       </div>

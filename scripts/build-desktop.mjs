@@ -6,7 +6,6 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const vite = resolve(root, "node_modules/vite/bin/vite.js");
 const result = spawnSync(process.execPath, [vite, "build"], {
   cwd: root,
-  env: { ...process.env, DOCUSORT_BUILD_TARGET: "desktop" },
   stdio: "inherit",
 });
 

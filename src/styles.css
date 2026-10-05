@@ -82,6 +82,25 @@ html.dark {
     0 24px 48px -28px color-mix(in oklab, #000 70%, transparent);
 }
 
+html.high-contrast {
+  --ds-bg: #000;
+  --ds-surface: #000;
+  --ds-surface-2: #181818;
+  --ds-fg: #fff;
+  --ds-muted: #fff;
+  --ds-subtle: #fff;
+  --ds-border: #fff;
+  --ds-border-strong: #fff;
+  --ds-accent: #fff;
+  --ds-accent-fg: #000;
+  --ds-ink: #00ffff;
+  --ds-ok: #00ff00;
+  --ds-warn: #ffff00;
+  --ds-danger: #ff7070;
+  --ds-focus: #ffff00;
+  --ds-shadow: none;
+}
+
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -126,6 +145,10 @@ html[data-scale="125"] { font-size: 125%; }
     outline-offset: 3px;
   }
 
+  html.high-contrast :focus-visible {
+    outline-width: 3px;
+  }
+
   ::selection {
     background: color-mix(in oklab, var(--ds-ink) 28%, transparent);
     color: var(--ds-fg);
@@ -141,10 +164,9 @@ html[data-scale="125"] { font-size: 125%; }
 }
 
 .ds-grid {
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--ds-fg) 5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--ds-fg) 5%, transparent) 1px, transparent 1px);
-  background-size: 48px 48px;
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in oklab, var(--ds-ink) 8%, transparent), transparent 62%),
+    var(--ds-bg);
 }
 
 .ds-enter {

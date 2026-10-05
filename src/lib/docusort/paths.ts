@@ -23,10 +23,15 @@ const WINDOWS_RESERVED = new Set([
   "LPT9",
 ]);
 
-const INVALID_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
+const INVALID_CHARS = /[<>:"/\\|?*]/g;
 
 export function sanitizeSegment(input: string, maxLength = 80): string {
-  let name = input.normalize("NFKC").replace(INVALID_CHARS, "-").replace(/\s+/g, " ").trim();
+  let name = [...input.normalize("NFKC")]
+    .map((char) => char.charCodeAt(0) <= 31 || char.charCodeAt(0) === 127 ? "-" : char)
+    .join("")
+    .replace(INVALID_CHARS, "-")
+    .replace(/\s+/g, " ")
+    .trim();
   name = name.replace(/^\.+/, "").replace(/\.+$/, "");
   name = name.replace(/-+/g, "-").replace(/_+/g, "_");
   if (!name) name = "untitled";

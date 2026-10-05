@@ -1,4 +1,4 @@
-import { classifyDocument, fileKindFromExt, isContentExtractable } from "./classify.ts";
+import { classifyDocument, fileKindFromExt } from "./classify.ts";
 import { detectDuplicates } from "./duplicates.ts";
 import { extractContent } from "./extract.ts";
 import { sha256 } from "./hash.ts";
@@ -12,6 +12,8 @@ import {
 } from "./naming.ts";
 import { applyPiiBucket, proposeLocation } from "./organize.ts";
 import { detectPii } from "./pii.ts";
+import { extractDocumentEntities } from "./entities.ts";
+import { selectDocumentDate } from "./document-date.ts";
 import { uniquePath } from "./paths.ts";
 import { applyRules } from "./rules.ts";
 import { analyzeWithLocalLlm } from "./local-llm.ts";
@@ -30,7 +32,6 @@ export function makeRecord(incoming: IncomingFile, index: number): FileRecord {
   const name = incoming.file.name;
   const ext = name.includes(".") ? `.${name.split(".").pop()!.toLowerCase()}` : "";
   const kind = fileKindFromExt(ext);
-  const supported = kind !== "unsupported" || isContentExtractable(kind, ext);
   return {
     id: idFor(incoming.relativePath, index),
     sourcePath: incoming.relativePath,
@@ -153,10 +154,12 @@ export async function analyzeFiles(opts: {
       if (settings.piiDetection && rec.extractedText) {
         rec.pii = detectPii(rec.extractedText);
       }
+      rec.entities = extractDocumentEntities(rec.extractedText ?? "");
 
       const classified = classifyDocument(rec.extractedText ?? "", rec.originalName);
       rec.classification = classified.category;
-      rec.classificationConfidence = Math.min(95, 40 + classified.score * 6);
+      rec.classificationConfidence =
+        classified.category === "Unknown" ? 0 : Math.min(95, 55 + classified.score * 4);
 
       const ai = await analyzeWithLocalLlm({
         filename: rec.originalName,
@@ -167,19 +170,37 @@ export async function analyzeFiles(opts: {
       });
       rec.ai = ai;
       if (ai.tags.length) rec.tags = ai.tags;
-      if (ai.available && ai.category !== "Unknown") {
+      if (ai.engine === "ollama" && ai.category !== "Unknown") {
         rec.classification = ai.category;
+        rec.classificationConfidence = ai.confidence;
       }
-      rec.dateUsed = ai.dateIso ?? rec.modifiedDate;
-      rec.dateSource = ai.dateIso ? "Date detected inside document" : "File modification date";
+
+      const documentDate = selectDocumentDate(rec.extractedText ?? "", rec.originalName);
+      if (settings.dateSource === "modified") {
+        rec.dateUsed = rec.modifiedDate?.slice(0, 10);
+        rec.dateSource = rec.dateUsed ? "File modification date (user-selected)" : "No modification date available";
+      } else if (settings.dateSource === "created") {
+        rec.dateUsed = rec.createdDate?.slice(0, 10);
+        rec.dateSource = rec.dateUsed ? "File creation date (user-selected)" : "No creation date available";
+      } else if (settings.dateSource === "metadata" && rec.metadata.documentDate) {
+        rec.dateUsed = rec.metadata.documentDate;
+        rec.dateSource = "Document metadata";
+      } else {
+        const aiDateMatchesContext = ai.engine === "ollama" && ai.dateIso === documentDate?.iso;
+        rec.dateUsed = documentDate?.iso;
+        rec.dateSource = documentDate
+          ? `${documentDate.source === "filename" ? "Filename" : "Document"} date (${documentDate.confidence} confidence${aiDateMatchesContext ? "; confirmed by SortAI" : ""})`
+          : "No reliable document date found";
+      }
 
       const ver = detectVersion(rec.originalName);
       if (ver.version) rec.versionLabel = formatVersion(ver.version);
 
-      let semantic =
-        settings.sortAiEnabled && ai.available
-          ? ai.semanticName
-          : rec.originalName.replace(/\.[^.]+$/, "");
+      const confidentName =
+        (ai.engine === "ollama" && ai.confidence >= 70) ||
+        (ai.engine === "rules" && ai.confidence >= 70 && classified.category !== "Unknown");
+      let semantic = confidentName ? ai.semanticName : rec.originalName.replace(/\.[^.]+$/, "");
+      const namingStyle = confidentName ? settings.fileNaming : "keep";
       if (rec.versionLabel && !/v\d/i.test(semantic)) semantic = `${semantic} ${rec.versionLabel}`;
 
       const catKey = rec.classification;
@@ -198,7 +219,7 @@ export async function analyzeFiles(opts: {
           rec.proposedName = applyFilenameRules({
             semanticStem: rec.originalName.replace(/\.[^.]+$/, ""),
             originalName: rec.originalName,
-            style: "keep",
+            style: namingStyle,
             datePlacement: settings.datePlacement,
             dateIso: rec.dateUsed,
             numbering,
@@ -209,7 +230,7 @@ export async function analyzeFiles(opts: {
         rec.proposedName = applyFilenameRules({
           semanticStem: semantic,
           originalName: rec.originalName,
-          style: settings.fileNaming,
+          style: namingStyle,
           datePlacement: settings.datePlacement,
           dateIso: rec.dateUsed,
           numbering,
@@ -220,6 +241,7 @@ export async function analyzeFiles(opts: {
       rec.reasons = [
         ...classified.hits.length ? [`Classified as ${classified.category}`] : [],
         ...ai.reasons,
+        !confidentName ? "Low confidence; retained the original filename." : "",
         rec.versionLabel ? "Version standardized" : "",
         `Organization: ${settings.organization}`,
       ].filter(Boolean);

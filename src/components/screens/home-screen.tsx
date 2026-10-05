@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileSearch, FolderOpen, Lock, ShieldCheck } from "lucide-react";
 import { Button } from "../ui/button";
 import { DocuMark } from "../mark";
@@ -8,10 +9,24 @@ import { cn } from "@/lib/utils";
 export function HomeScreen() {
   const loadFromDrop = useDocuStore((s) => s.loadFromDrop);
   const loadFromInput = useDocuStore((s) => s.loadFromInput);
+  const history = useDocuStore((s) => s.history);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [recovery, setRecovery] = useState<{ name: string; count: number } | null>(null);
   const [pickerReady, setPickerReady] = useState(false);
+  const dashboard = useMemo(
+    () =>
+      history.reduce(
+        (summary, entry) => ({
+          sessions: summary.sessions + 1,
+          files: summary.files + entry.fileCount,
+          duplicates: summary.duplicates + entry.duplicates,
+          review: summary.review + entry.review,
+        }),
+        { sessions: 0, files: 0, duplicates: 0, review: 0 },
+      ),
+    [history],
+  );
 
   useEffect(() => {
     setRecovery(readRecoveryFlag());
@@ -41,6 +56,22 @@ export function HomeScreen() {
         <p className="mt-4 max-w-3xl whitespace-nowrap text-lg text-muted">
           Organize your files. Understand your documents. Keep your originals safe.
         </p>
+
+        {history.length ? (
+          <section className="mt-7 w-full rounded-[var(--radius-lg)] border border-border bg-surface p-4 text-left" aria-labelledby="dashboard-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="dashboard-title" className="font-display text-xl">Your activity</h2>
+              <Link to="/history" className="text-sm text-ink underline-offset-2 hover:underline">View history</Link>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <DashboardMetric label="Sessions" value={dashboard.sessions} />
+              <DashboardMetric label="Files processed" value={dashboard.files} />
+              <DashboardMetric label="Potential duplicates" value={dashboard.duplicates} />
+              <DashboardMetric label="Needs review" value={dashboard.review} />
+            </dl>
+            <p className="mt-2 text-xs text-muted">Stored locally from your recent processing history.</p>
+          </section>
+        ) : null}
 
         {recovery ? (
           <div className="mt-6 rounded-[var(--radius-lg)] border border-warn/40 bg-surface p-4">
@@ -125,6 +156,15 @@ export function HomeScreen() {
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
+
+function DashboardMetric({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-[var(--radius-md)] bg-bg p-3">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 font-display text-2xl tabular-nums">{value}</dd>
     </div>
   );
 }

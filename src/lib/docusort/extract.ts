@@ -1,8 +1,12 @@
 import JSZip from "jszip";
 import { fileKindFromExt, isContentExtractable } from "./classify.ts";
+import type { PdfExtraction } from "./pdf-extract.ts";
 import type { FileKind } from "./types.ts";
 
 const TEXT_CAP = 80_000;
+const PDF_PAGE_CAP = 30;
+const PDF_OCR_PAGE_CAP = 10;
+const IMAGE_OCR_BYTE_CAP = 20 * 1024 * 1024;
 
 function xmlTexts(xml: string, tag: string): string {
   const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "gi");
@@ -16,12 +20,13 @@ function xmlTexts(xml: string, tag: string): string {
 
 function decodeXml(s: string): string {
   return s
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal) => String.fromCodePoint(Number(decimal)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 async function fromZipXml(file: File, inner: (zip: JSZip) => Promise<string>): Promise<string> {
@@ -69,29 +74,15 @@ function stripHtml(html: string): string {
   return html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ");
 }
 
-function ocrFallbackText(filename: string): string {
-  const base = filename.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-  if (!base) return "";
-  const words = base.toLowerCase().split(/\s+/).filter(Boolean);
-  const commonTerms = [
-    "invoice",
-    "receipt",
-    "report",
-    "contract",
-    "budget",
-    "payroll",
-    "statement",
-    "resume",
-    "lease",
-    "tax",
-    "policy",
-    "project",
-    "w2",
-    "agreement",
-  ];
-  const hits = Array.from(new Set(words.filter((word) => commonTerms.some((term) => word.includes(term) || term.includes(word)))));
-  if (!hits.length) return `Scanned document: ${base}`;
-  return `${hits.join(" ")} document scan for ${base}`;
+async function recognizeImage(file: Blob): Promise<{ text: string; confidence: number }> {
+  if (typeof window === "undefined" || !window.docusortOllama) {
+    throw new Error("DS-OCR-1004: Offline OCR is available in the DocuSort desktop app.");
+  }
+  if (file.size > IMAGE_OCR_BYTE_CAP) {
+    throw new Error("DS-OCR-1002: This image exceeds the 20 MB OCR limit. Use a smaller image and retry.");
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return window.docusortOllama.recognizeImage({ bytes });
 }
 
 export async function extractContent(
@@ -99,42 +90,78 @@ export async function extractContent(
   ext: string,
 ): Promise<{ text: string; status: "ok" | "partial" | "unsupported" | "failed" | "none"; metadata: Record<string, string> }> {
   const kind: FileKind = fileKindFromExt(ext);
+  const extension = ext.toLowerCase().replace(/^\./, "");
   const metadata: Record<string, string> = {
     type: file.type || kind,
     size: String(file.size),
   };
-  if (!isContentExtractable(kind, ext) && kind !== "pdf") {
-    const fallback = kind === "image" ? ocrFallbackText(file.name) : "";
-    if (fallback) {
-      metadata.ocrFallback = "filename";
-      return { text: fallback, status: "partial", metadata };
+
+  if (kind === "image") {
+    try {
+      const result = await recognizeImage(file);
+      metadata.ocrEngine = "Tesseract.js 7 (offline, English)";
+      metadata.ocrConfidence = String(result.confidence);
+      if (!result.text) {
+        metadata.extractionError = "DS-OCR-1003";
+        return { text: "", status: "failed", metadata };
+      }
+      metadata.extractedChars = String(result.text.length);
+      return { text: result.text.slice(0, TEXT_CAP), status: "partial", metadata };
+    } catch (error) {
+      const code = error instanceof Error && /^DS-OCR-\d{4}/.test(error.message)
+        ? error.message.match(/^DS-OCR-\d{4}/)?.[0] ?? "DS-OCR-1003"
+        : "DS-OCR-1003";
+      metadata.extractionError = code;
+      return { text: "", status: code === "DS-OCR-1004" ? "unsupported" : "failed", metadata };
     }
-    return { text: "", status: kind === "image" ? "unsupported" : "none", metadata };
   }
+
+  if (!isContentExtractable(kind, extension) && kind !== "pdf") {
+    return { text: "", status: "unsupported", metadata };
+  }
+
   try {
-    const e = ext.toLowerCase().replace(/^\./, "");
+    if (kind === "pdf") {
+      const { extractPdf } = await import("./pdf-extract.ts");
+      const result: PdfExtraction = await extractPdf(file, recognizeImage, {
+        textCap: TEXT_CAP,
+        pageCap: PDF_PAGE_CAP,
+        ocrPageCap: PDF_OCR_PAGE_CAP,
+      });
+      metadata.extractedChars = String(result.text.length);
+      metadata.pdfPagesOcr = String(result.ocrPages);
+      if (result.ocrPages) {
+        metadata.ocrEngine = "Tesseract.js 7 (offline, English)";
+        metadata.ocrConfidence = String(result.confidence ?? 0);
+      }
+      if (result.text) {
+        const limited = result.truncated || result.text.length >= TEXT_CAP || result.ocrPages > 0;
+        return { text: result.text, status: limited ? "partial" : "ok", metadata };
+      }
+      if (result.ocrPages) {
+        metadata.extractionError = "DS-OCR-1003";
+        return { text: "", status: "failed", metadata };
+      }
+      return { text: "", status: "none", metadata };
+    }
+
     let text = "";
-    if (e === "docx") text = await extractDocx(file);
-    else if (e === "pptx") text = await extractPptx(file);
-    else if (e === "xlsx") text = await extractXlsx(file);
+    if (extension === "docx") text = await extractDocx(file);
+    else if (extension === "pptx") text = await extractPptx(file);
+    else if (extension === "xlsx") text = await extractXlsx(file);
     else {
       const raw = await file.slice(0, TEXT_CAP * 2).text();
-      text = e === "html" || e === "htm" ? stripHtml(raw) : raw;
+      text = extension === "html" || extension === "htm" ? stripHtml(raw) : raw;
     }
     text = text.replace(/\s+/g, " ").trim().slice(0, TEXT_CAP);
     metadata.extractedChars = String(text.length);
-    if (!text && (kind === "image" || kind === "pdf")) {
-      const fallback = ocrFallbackText(file.name);
-      metadata.ocrFallback = "filename";
-      return { text: fallback, status: "partial", metadata };
-    }
     if (!text) return { text: "", status: "none", metadata };
     return { text, status: text.length >= TEXT_CAP ? "partial" : "ok", metadata };
-  } catch {
-    const fallback = ocrFallbackText(file.name);
-    if (fallback) {
-      return { text: fallback, status: "partial", metadata };
-    }
+  } catch (error) {
+    const code = error instanceof Error && /^DS-(?:OCR|EXTRACT)-\d{4}/.test(error.message)
+      ? error.message.match(/^DS-(?:OCR|EXTRACT)-\d{4}/)?.[0] ?? "DS-EXTRACT-1001"
+      : "DS-EXTRACT-1001";
+    metadata.extractionError = code;
     return { text: "", status: "failed", metadata };
   }
 }

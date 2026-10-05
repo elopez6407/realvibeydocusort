@@ -45,6 +45,15 @@ export function buildManifest(opts: {
         rec.pii.length ? `  possible PII: ${rec.pii.map((p) => `${piiLabel(p.kind)} ${p.masked} (${p.confidence})`).join("; ")}` : "",
         rec.duplicateStatus !== "unique" ? `  duplicate: ${duplicateLabel(rec.duplicateStatus)}` : "",
         rec.ai.available ? `  SortAI: ${rec.ai.confidence}% — ${rec.ai.semanticName}` : "  SortAI: unavailable",
+        rec.tags.length ? `  tags: ${rec.tags.join(", ")}` : "",
+        rec.entities?.length
+          ? `  extracted entities: ${rec.entities.map((entity) => `${entity.kind}: ${entity.value}`).join("; ")}`
+          : "",
+        rec.metadata.tagMetadata ? `  tag metadata: ${rec.metadata.tagMetadata}` : "",
+        rec.metadata.ocrEngine
+          ? `  OCR: ${rec.metadata.ocrEngine}; confidence ${rec.metadata.ocrConfidence ?? "unknown"}%`
+          : "",
+        rec.metadata.extractionError ? `  extraction error: ${rec.metadata.extractionError}` : "",
         rec.userDecision !== "accept" ? `  user override: ${rec.userDecision}` : "",
         rec.reasons.length ? `  why: ${rec.reasons.join("; ")}` : "",
         rec.error ? `  error: ${rec.error}` : "",
@@ -54,7 +63,9 @@ export function buildManifest(opts: {
     );
     lines.push("");
   }
-  lines.push("Sensitive values are masked. Original files were not modified.");
+  lines.push(
+    "PII pattern matches are masked. Extracted entities and metadata can contain document values; review this report before sharing. Original files were not modified.",
+  );
   return lines.join("\n");
 }
 
@@ -106,6 +117,10 @@ export function buildAudit(records: FileRecord[], startedAt: string): string {
     integrity: rec.hash ? "VERIFIED" : "NOT_COMPUTED",
     classification: rec.classification,
     tags: rec.tags,
+    entities: rec.entities ?? [],
+    tag_metadata: rec.metadata.tagMetadata ?? null,
+    extracted_content_status: rec.extractedContentStatus,
+    ocr_confidence: rec.metadata.ocrConfidence ? Number(rec.metadata.ocrConfidence) : null,
     pii: rec.pii.map((p) => ({ kind: p.kind, confidence: p.confidence, masked: p.masked })),
     duplicate: rec.duplicateStatus,
     ai_confidence: rec.ai.confidence,

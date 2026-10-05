@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { embedDocumentTags, supportsEmbeddedTags } from "./document-metadata.ts";
 import { buildAudit, buildManifest, buildSummary, buildTree } from "./reports.ts";
 import { assertSafeRelativePath } from "./paths.ts";
 import type { IncomingFile } from "./pipeline.ts";
@@ -26,7 +27,23 @@ export async function buildOutput(opts: {
       const path = assertSafeRelativePath(rec.proposedPath);
       const blob = byId.get(rec.id);
       if (!blob) throw new Error("Source file missing from session");
-      zip.file(path, blob);
+      let outputBlob: Blob = blob;
+      if (rec.tags.length && supportsEmbeddedTags(rec.extension)) {
+        try {
+          const result = await embedDocumentTags(blob, rec.extension, rec.tags);
+          outputBlob = result.file;
+          rec.metadata.tagMetadata = result.embedded
+            ? "Embedded in Office document Keywords property"
+            : "Stored in the DocuSort manifest only";
+        } catch (error) {
+          const code = error instanceof Error && error.message.match(/^DS-METADATA-\d{4}/)?.[0];
+          rec.metadata.tagMetadata = `Embedding failed${code ? ` (${code})` : ""}; tags remain in the DocuSort manifest`;
+          rec.reasons.push(`Tags were not embedded in Office document properties${code ? ` (${code})` : ""}; they remain in the manifest.`);
+        }
+      } else if (rec.tags.length) {
+        rec.metadata.tagMetadata = "Stored in the DocuSort manifest only; embedded tags are unsupported for this format";
+      }
+      zip.file(path, outputBlob);
       rec.processingStatus = "copied";
       copied += 1;
     } catch (err) {

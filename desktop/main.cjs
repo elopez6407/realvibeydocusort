@@ -5,6 +5,8 @@ const { execFileSync, spawn } = require("node:child_process");
 const path = require("node:path");
 const { app, BrowserWindow, dialog, ipcMain, shell, utilityProcess } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { createOcrService } = require("./ocr.cjs");
+const { configureAutoUpdater } = require("./updater.cjs");
 
 app.setName("DocuSort");
 app.setPath("userData", path.join(app.getPath("appData"), "DocuSort"));
@@ -56,6 +58,15 @@ const ANALYSIS_FORMAT = {
   ],
   additionalProperties: false,
 };
+const ocrService = createOcrService(app, process.resourcesPath);
+
+ipcMain.handle("docusort:ocr:recognize", async (event, input) => {
+  assertTrustedRenderer(event);
+  if (!(input?.bytes instanceof Uint8Array)) {
+    throw new Error("DS-OCR-1002: The image data is invalid. Select the image again and retry.");
+  }
+  return ocrService.recognizeImage(input.bytes);
+});
 
 function logPath() {
   return path.join(app.getPath("userData"), "logs", "docusort.log");
@@ -96,16 +107,81 @@ async function ollamaFetch(pathname, options = {}, timeoutMs = OLLAMA_TIMEOUT_MS
       headers: { "content-type": "application/json", ...options.headers },
     });
   } catch {
-    throw new Error("Ollama is not reachable at 127.0.0.1:11434. Install and start Ollama to use the local LLM.");
+    if (controller.signal.aborted) {
+      throw new Error(
+        "DS-OLLAMA-1002: Ollama did not respond before the request timed out. Check that Ollama is running and try again. No original files were modified.",
+      );
+    }
+    throw new Error(
+      "DS-OLLAMA-1001: DocuSort could not connect to Ollama at 127.0.0.1:11434. Start Ollama or disable its engine in Settings. Analysis can be safely retried; original files were not modified.",
+    );
   } finally {
     clearTimeout(timeout);
   }
 }
 
+function isOllamaInstalled() {
+  const candidates = process.platform === "win32"
+    ? [
+        path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe"),
+        path.join(process.env.ProgramFiles || "C:\\Program Files", "Ollama", "ollama.exe"),
+      ]
+    : ["/usr/local/bin/ollama", "/usr/bin/ollama", "/opt/homebrew/bin/ollama"];
+  if (candidates.some((candidate) => candidate && fs.existsSync(candidate))) return true;
+  try {
+    execFileSync(process.platform === "win32" ? "where.exe" : "which", ["ollama"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.handle("docusort:ollama:status", async (event, input) => {
+  assertTrustedRenderer(event);
+  const installed = isOllamaInstalled();
+  if (!installed) return { installed: false, running: false, models: [], modelAvailable: false };
+  try {
+    const response = await ollamaFetch("/api/tags", {}, 1500);
+    if (!response.ok) {
+      return {
+        installed,
+        running: false,
+        models: [],
+        modelAvailable: false,
+        error: `DS-OLLAMA-1001: Ollama returned HTTP ${response.status} while checking service status.`,
+      };
+    }
+    const payload = await response.json();
+    const models = (Array.isArray(payload.models) ? payload.models : [])
+      .map((model) => model?.name)
+      .filter((name) => typeof name === "string");
+    const configuredModel = typeof input?.model === "string" ? input.model.trim() : "";
+    return {
+      installed,
+      running: true,
+      models,
+      modelAvailable: Boolean(configuredModel && models.includes(configuredModel)),
+    };
+  } catch (error) {
+    return {
+      installed,
+      running: false,
+      models: [],
+      modelAvailable: false,
+      error: error instanceof Error
+        ? error.message
+        : "DS-OLLAMA-1001: Could not determine Ollama status. Check the local service and retry.",
+    };
+  }
+});
+
 ipcMain.handle("docusort:ollama:list-models", async (event) => {
   assertTrustedRenderer(event);
   const response = await ollamaFetch("/api/tags");
-  if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(`DS-OLLAMA-1001: Ollama returned HTTP ${response.status} while checking available models. Check that Ollama is running and retry. No documents were modified.`);
   const payload = await response.json();
   return (Array.isArray(payload.models) ? payload.models : [])
     .map((model) => model?.name)
@@ -117,7 +193,9 @@ ipcMain.handle("docusort:ollama:analyze", async (event, input) => {
   const model = typeof input?.model === "string" ? input.model.trim() : "";
   const filename = typeof input?.filename === "string" ? input.filename.slice(0, 256) : "document";
   const text = typeof input?.text === "string" ? input.text.slice(0, 20000) : "";
-  if (!/^[\w][\w.:-]{0,99}$/.test(model)) throw new Error("Enter a valid Ollama model name.");
+  if (!/^[\w][\w.:-]{0,99}$/.test(model)) {
+    throw new Error("DS-CONFIG-1001: The configured Ollama model name is invalid. Enter a model name such as qwen2.5:3b in Settings and retry. No files were modified.");
+  }
 
   const response = await ollamaFetch("/api/chat", {
     method: "POST",
@@ -142,17 +220,19 @@ ipcMain.handle("docusort:ollama:analyze", async (event, input) => {
 
   if (!response.ok) {
     if (response.status === 404) {
-      throw new Error(`Ollama model ${model} is not installed. Run: ollama pull ${model}`);
+      throw new Error(`DS-OLLAMA-1003: Ollama model ${model} is not installed. Download it from DocuSort Settings or run "ollama pull ${model}", then retry. No original files were modified.`);
     }
-    throw new Error(`Ollama returned HTTP ${response.status} while analyzing the document.`);
+    throw new Error(`DS-OLLAMA-1001: Ollama returned HTTP ${response.status} while analyzing this document. Check the local Ollama service and retry; the original file was not modified.`);
   }
   const payload = await response.json();
   const content = payload.message?.content;
-  if (typeof content !== "string") throw new Error("Ollama returned an empty analysis.");
+  if (typeof content !== "string") {
+    throw new Error("DS-AI-1001: Ollama returned an empty analysis. Check the model installation and retry; DocuSort did not modify the original file.");
+  }
   try {
     return JSON.parse(content);
   } catch {
-    throw new Error("Ollama returned an invalid structured analysis.");
+    throw new Error("DS-AI-1001: Ollama returned a response DocuSort could not read. Check the selected model and retry; DocuSort did not modify the original file.");
   }
 });
 
@@ -257,7 +337,7 @@ ipcMain.handle("docusort:ollama:pull-model", async (event, input) => {
     { method: "POST", body: JSON.stringify({ model, stream: false }) },
     60 * 60 * 1000,
   );
-  if (!response.ok) throw new Error(`Ollama returned HTTP ${response.status} while downloading ${model}.`);
+  if (!response.ok) throw new Error(`DS-OLLAMA-1001: Ollama returned HTTP ${response.status} while downloading ${model}. Check the Ollama service and available disk space, then retry. No documents were modified.`);
   return { model, status: "downloaded" };
 });
 
@@ -345,24 +425,13 @@ function createWindow(url = APP_URL) {
 }
 
 function enableUpdates() {
-  autoUpdater.on("error", (error) => {
-    writeLog("update-error", error.message);
-    console.warn("DocuSort update check failed:", error.message);
-  });
-  autoUpdater.on("update-downloaded", async (info) => {
-    if (!mainWindow) return;
-    const choice = await dialog.showMessageBox(mainWindow, {
-      type: "info",
-      buttons: ["Restart and install", "Later"],
-      defaultId: 0,
-      cancelId: 1,
-      message: `DocuSort ${info.version} is ready to install.`,
-    });
-    if (choice.response === 0) autoUpdater.quitAndInstall();
-  });
-  void autoUpdater.checkForUpdates().catch((error) => {
-    writeLog("update-error", error.message);
-    console.warn("DocuSort update check failed:", error.message);
+  configureAutoUpdater({
+    autoUpdater,
+    app,
+    dialog,
+    getMainWindow: () => mainWindow,
+    writeLog,
+    warn: (message) => console.warn(message),
   });
 }
 
@@ -434,5 +503,8 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on("before-quit", () => serverProcess?.kill());
+app.on("before-quit", () => {
+  serverProcess?.kill();
+  void ocrService.close();
+});
 app.on("window-all-closed", () => app.quit());

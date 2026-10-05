@@ -18,27 +18,25 @@ export function PreviewScreen() {
   const piiPromptOpen = useDocuStore((s) => s.piiPromptOpen);
   const setPiiAction = useDocuStore((s) => s.setPiiAction);
   const [editing, setEditing] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [askQ, setAskQ] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const askMatches = useMemo(() => {
-    if (!askQ.trim()) return [];
-    return askFiles(records, askQ);
-  }, [records, askQ]);
+    const query = searchQuery.trim();
+    if (!query) return [];
+    return askFiles(
+      records.map((record) => ({
+        ...record,
+        summary: summarizeDocument(record.extractedText ?? "", record.originalName, record.classification),
+      })),
+      query,
+    );
+  }, [records, searchQuery]);
 
   const visible = useMemo(() => {
     const keyset = new Set(askMatches.map((m) => m.id));
-    return records.filter((r) => {
-      if (askQ.trim()) {
-        if (!keyset.has(r.id)) return false;
-      }
-      if (q) {
-        const hay = `${r.originalName} ${r.proposedName} ${r.tags.join(" ")}`.toLowerCase();
-        if (!hay.includes(q.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [askMatches, askQ, q, records]);
+    return searchQuery.trim() ? records.filter((record) => keyset.has(record.id)) : records;
+  }, [askMatches, records, searchQuery]);
+  const askMatchById = useMemo(() => new Map(askMatches.map((match) => [match.id, match])), [askMatches]);
 
   const piiCount = records.filter((r) => r.pii.length).length;
 
@@ -52,31 +50,20 @@ export function PreviewScreen() {
         onContinue={startProcess}
         continueLabel="Process files"
       >
-        <div className="mb-4 grid gap-3 lg:grid-cols-[1.1fr_1.3fr]">
+        <div className="mb-4">
           <input
             type="search"
-            aria-label="Search files by name or tag"
-            placeholder="Search by file name or tag"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="h-11 rounded-[var(--radius-md)] border border-border bg-surface px-3 text-sm"
+            aria-label="Search or ask your files"
+            placeholder="Search names, document text, categories, tags, or ask a question"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-12 w-full rounded-[var(--radius-md)] border border-border bg-surface px-4 text-sm"
           />
-          <div className="rounded-[var(--radius-md)] border border-border bg-surface p-2">
-            <label className="mb-1 block text-[10px] uppercase tracking-wide text-muted">Ask Your Files</label>
-            <input
-              type="search"
-              aria-label="Ask Your Files"
-              placeholder="e.g. show me electrical invoices"
-              value={askQ}
-              onChange={(e) => setAskQ(e.target.value)}
-              className="h-10 w-full rounded-[var(--radius-sm)] border border-border bg-bg px-3 text-sm"
-            />
-            {askQ.trim() ? (
-              <p className="mt-2 text-xs text-muted">
-                {askMatches.length ? `${askMatches[0].reason} (${askMatches.length} result${askMatches.length === 1 ? "" : "s"})` : "No direct matches found."}
-              </p>
-            ) : null}
-          </div>
+          <p className="mt-2 text-xs text-muted" aria-live="polite">
+            {searchQuery.trim()
+              ? `${visible.length} matching document${visible.length === 1 ? "" : "s"}. Results are matched locally against filenames, extracted text, summaries, categories, and tags.`
+              : "Search your local documents or ask a question, such as “show me electrical invoices”."}
+          </p>
         </div>
         <ul className="grid gap-3">
           {visible.map((rec) => (
@@ -86,6 +73,7 @@ export function PreviewScreen() {
               editing={editing === rec.id}
               onEdit={() => setEditing(rec.id)}
               onCloseEdit={() => setEditing(null)}
+              matchReason={askMatchById.get(rec.id)?.reason}
               onDecision={(d, extra) => {
                 setDecision(rec.id, d, extra);
                 if (d !== "edit") setEditing(null);
@@ -130,12 +118,14 @@ export function PreviewScreen() {
 function FileCard({
   rec,
   editing,
+  matchReason,
   onEdit,
   onCloseEdit,
   onDecision,
 }: {
   rec: FileRecord;
   editing: boolean;
+  matchReason?: string;
   onEdit: () => void;
   onCloseEdit: () => void;
   onDecision: (d: UserDecision, extra?: { name?: string; folder?: string }) => void;
@@ -163,6 +153,13 @@ function FileCard({
             ) : null}
             {rec.duplicateStatus !== "unique" ? <Chip>{duplicateLabel(rec.duplicateStatus)}</Chip> : null}
             {!rec.supported ? <Chip warn>Unsupported</Chip> : null}
+            {rec.metadata.ocrEngine ? (
+              <Chip warn={Number(rec.metadata.ocrConfidence ?? 0) < 55}>
+                OCR {rec.metadata.ocrConfidence}% confidence; verify text
+              </Chip>
+            ) : null}
+            {rec.metadata.extractionError ? <Chip warn>Extraction {rec.metadata.extractionError}</Chip> : null}
+            {rec.metadata.tagMetadata ? <Chip>{rec.metadata.tagMetadata}</Chip> : null}
             {rec.tags.slice(0, 4).map((t) => (
               <Chip key={t}>#{t}</Chip>
             ))}
@@ -170,6 +167,15 @@ function FileCard({
           <p className="mt-3 text-sm text-muted">
             <span className="font-medium text-fg">Summary:</span> {summarizeDocument(rec.extractedText ?? "", rec.originalName, rec.classification)}
           </p>
+          {rec.entities?.length ? (
+            <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+              {rec.entities.map((entity) => (
+                <li key={`${entity.kind}:${entity.value}`}>
+                  <span className="font-medium text-fg">{entity.kind}:</span> {entity.value}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {rec.reasons.length ? (
             <ul className="mt-3 list-disc pl-4 text-sm text-muted">
               {rec.reasons.slice(0, 4).map((r) => (
@@ -177,6 +183,7 @@ function FileCard({
               ))}
             </ul>
           ) : null}
+          {matchReason ? <p className="mt-2 text-xs text-muted">Search match: {matchReason}</p> : null}
           {rec.pii.length ? (
             <ul className="mt-2 text-xs text-muted">
               {rec.pii.map((p) => (

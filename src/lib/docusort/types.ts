@@ -1,6 +1,6 @@
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.4.0";
 
-export type ThemeMode = "system" | "light" | "dark";
+export type ThemeMode = "system" | "light" | "dark" | "high-contrast";
 export type UiScale = "90" | "100" | "110" | "125";
 
 export type OrganizationStrategy =
@@ -85,6 +85,12 @@ export interface PiiDetection {
   count: number;
 }
 
+export interface DocumentEntity {
+  kind: "invoiceNumber" | "amount" | "organization" | "project";
+  value: string;
+  confidence: "high";
+}
+
 export interface AiRecommendation {
   semanticName: string;
   category: string;
@@ -93,6 +99,7 @@ export interface AiRecommendation {
   reasons: string[];
   documentType: string;
   relatedHint?: string;
+  engine?: "ollama" | "rules" | "disabled";
   available: boolean;
 }
 
@@ -114,6 +121,7 @@ export interface FileRecord {
   classification: string;
   classificationConfidence: number;
   tags: string[];
+  entities?: DocumentEntity[];
   pii: PiiDetection[];
   duplicateStatus: DuplicateStatus;
   duplicateOf?: string;

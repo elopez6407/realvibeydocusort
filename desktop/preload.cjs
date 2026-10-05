@@ -2,6 +2,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("docusortOllama", {
+  recognizeImage: (input) => ipcRenderer.invoke("docusort:ocr:recognize", input),
+  getStatus: (input) => ipcRenderer.invoke("docusort:ollama:status", input),
   listModels: () => ipcRenderer.invoke("docusort:ollama:list-models"),
   analyze: (input) => ipcRenderer.invoke("docusort:ollama:analyze", input),
   pullModel: (input) => ipcRenderer.invoke("docusort:ollama:pull-model", input),
