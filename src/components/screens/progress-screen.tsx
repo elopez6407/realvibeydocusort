@@ -15,13 +15,19 @@ const statusMessages = [
   "Almost there. Thanks for your patience.",
 ];
 
+const analyzingTips = [
+  "Analysis time depends on file count and size. Scanned PDFs and images take longer because DocuSort has to read their pages with OCR.",
+  "For a faster filename-and-metadata pass next time, choose Quick scan before starting. It skips content extraction, hashing, PII checks, and SortAI.",
+  "Standard analysis reads document content for richer suggestions. Deep analysis also looks for related documents and may take longer.",
+  "When Ollama is enabled, analysis speed depends on your computer and selected model. A smaller local model may respond faster.",
+  "You can pause and resume analysis safely. DocuSort leaves your original files unchanged.",
+];
+
 const processingTips = [
-  "Use descriptive filenames for faster searching later.",
-  "Keep related documents together to make sorting easier.",
-  "Review older files regularly to reduce clutter.",
-  "Use strong unique passwords for sensitive records.",
-  "Enable multi-factor authentication when available.",
-  "Verify links before clicking to stay safe.",
+  "Copying time depends on file sizes and the speed of the destination drive.",
+  "Make sure the destination has enough free space for a separate organized copy.",
+  "DocuSort copies files into the organized output; it does not move or rename your originals.",
+  "Large files can take longer to copy even when analysis has finished.",
 ];
 
 export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
@@ -31,6 +37,7 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
   const pause = useDocuStore((s) => s.pause);
   const resume = useDocuStore((s) => s.resume);
   const cancel = useDocuStore((s) => s.cancel);
+  const tips = mode === "analyzing" ? analyzingTips : processingTips;
   const total = progress?.total ?? useDocuStore.getState().incoming.length;
   const processed = progress?.processed ?? 0;
   const pct = total ? Math.round((processed / total) * 100) : 8;
@@ -44,18 +51,21 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
   }, []);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setTipIndex((i) => (i + 1) % processingTips.length), 7000);
+    const interval = window.setInterval(() => setTipIndex((i) => (i + 1) % tips.length), 7000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [tips]);
 
   const performanceModeActive = settings.performance === "deep" || settings.cpu !== "low" || settings.memory !== "conservative";
   const statusText = useMemo(() => statusMessages[messageIndex], [messageIndex]);
-  const tipText = useMemo(() => processingTips[tipIndex], [tipIndex]);
-  const estimatedRemaining = processed > 0 && processed < total
-    ? formatDuration(((Date.now() - startedAt.current) / processed) * (total - processed))
-    : processed >= total && total > 0
-      ? "Less than a minute"
-      : "Calculating…";
+  const tipText = useMemo(() => tips[tipIndex % tips.length], [tipIndex, tips]);
+  const estimatedRemaining = progress?.estimatedRemainingMs != null
+    ? formatDuration(progress.estimatedRemainingMs)
+    : processed > 0 && processed < total
+      ? formatDuration(((Date.now() - startedAt.current) / processed) * (total - processed))
+      : processed >= total && total > 0
+        ? "Less than a minute"
+        : "Calculating…";
+  const speed = progress?.speed != null ? `${progress.speed} files/sec` : "—";
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-xl flex-col justify-center px-4 py-16">
@@ -71,9 +81,12 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
       <h1 className="mt-2 font-display text-4xl">
         {paused ? "Paused" : mode === "analyzing" ? "Reading documents" : "Copying safely"}
       </h1>
-      <p className="mt-3 text-muted">
-        DocuSort is hard at work organizing your files. Large sorting jobs may temporarily increase CPU, memory, storage, and AI usage. It is normal for your computer to become warmer, for fans to become louder, or for your system to feel slightly slower while processing.
-      </p>
+      <div className="mt-3 rounded-[var(--radius-md)] border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
+        <p className="font-semibold">Resource and heat notice</p>
+        <p className="mt-1 text-xs leading-relaxed">
+          DocuSort is using CPU, memory, storage, and, when enabled, local AI resources while it works. Large jobs can make the laptop warmer, cause fans to run louder, and slow down other apps. This is expected while processing; keep the laptop in a safe, well-ventilated area and avoid placing it on a soft surface.
+        </p>
+      </div>
       <p className="mt-3 text-sm text-fg/90" role="status" aria-live="polite">{statusText}</p>
       <div className="mt-8">
         <div
@@ -92,14 +105,17 @@ export function ProgressScreen({ mode }: { mode: "analyzing" | "processing" }) {
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
           <Stat label="Processed" value={processed} />
           <Stat label="Remaining" value={progress?.remaining ?? total} />
-          <Stat label="Estimated time remaining" value={estimatedRemaining} wide />
+          <Stat label="Estimated time remaining (approx.)" value={estimatedRemaining} wide />
           <Stat label="Current" value={progress?.currentFile || "—"} wide />
           <Stat label="Errors" value={progress?.errors ?? 0} />
+          <Stat label="Processing speed" value={speed} />
+          <Stat label="Estimated time remaining" value={estimatedRemaining} />
           <Stat label="Stage" value={progress?.stage || "Starting…"} wide />
         </dl>
       </div>
       <div className="mt-6 rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3 text-sm text-muted">
-        <span className="font-medium text-fg">Tip:</span> {tipText}
+        <span className="font-medium text-fg">{mode === "analyzing" ? "Analysis tip:" : "Copy tip:"}</span> {tipText}
+        <p className="mt-2 text-xs">Thank you for your patience while DocuSort works.</p>
       </div>
       <div className="mt-8 flex flex-wrap gap-2">
         {mode === "analyzing" ? (

@@ -16,6 +16,8 @@ import { analyzeFiles, applyPiiAction, recomputePaths, type IncomingFile } from 
 import { buildOutput } from "./output.ts";
 import { createSampleFolder } from "./demo.ts";
 import { filesFromDataTransfer, filesFromInput } from "./scan-folder.ts";
+import { summarizeAnalysisProgress } from "./progress.ts";
+import { beginOllamaAnalysis, finishOllamaAnalysis, type OllamaSession } from "./local-llm.ts";
 
 export type WizardStep =
   | "home"
@@ -53,6 +55,17 @@ interface SessionState {
   recoveryAvailable: boolean;
   paused: boolean;
   abort: AbortController | null;
+  finishRequested: boolean;
+  analysisSummary: {
+    analyzed: number;
+    partial: number;
+    skipped: number;
+    errors: number;
+    unprocessed: number;
+    total: number;
+  } | null;
+  ollamaSession: OllamaSession | null;
+  resourceMessage: string | null;
 }
 
 interface AppStore extends SessionState {
@@ -69,6 +82,7 @@ interface AppStore extends SessionState {
   loadFromInput: (list: FileList | File[]) => void;
   loadSample: () => Promise<void>;
   startAnalyze: () => Promise<void>;
+  analyzeRemaining: () => Promise<void>;
   startProcess: () => Promise<void>;
   setDecision: (id: string, decision: UserDecision, extra?: { name?: string; folder?: string }) => void;
   bulkDecision: (decision: UserDecision) => void;
@@ -76,6 +90,7 @@ interface AppStore extends SessionState {
   pause: () => void;
   resume: () => void;
   cancel: () => void;
+  finishAnalysis: () => void;
   resetSession: () => void;
   saveProfile: (name: string) => void;
   applyProfile: (id: string) => void;
@@ -97,6 +112,10 @@ const emptySession: SessionState = {
   recoveryAvailable: false,
   paused: false,
   abort: null,
+  finishRequested: false,
+  analysisSummary: null,
+  ollamaSession: null,
+  resourceMessage: null,
 };
 
 function persistHistory(entry: HistoryEntry) {
@@ -200,25 +219,64 @@ export const useDocuStore = create<AppStore>()(
       },
       startAnalyze: async () => {
         const abort = new AbortController();
-        set({ step: "analyzing", abort, paused: false, error: null, progress: null });
+        const startedAt = Date.now();
+        const autoClose = get().settings.autoCloseOllama && !get().settings.leaveOllamaRunning;
+        set({ step: "analyzing", abort, paused: false, error: null, progress: null, finishRequested: false, analysisSummary: null, ollamaSession: null, resourceMessage: null });
         const pausedRef = { current: false };
+        const finishRef = { current: false };
         const unsub = useDocuStore.subscribe((s) => {
           pausedRef.current = s.paused;
+          finishRef.current = s.finishRequested;
         });
+        let ollamaSession: OllamaSession | null = null;
         try {
+          if (get().settings.sortAiEnabled && get().settings.localLlmEnabled) {
+            ollamaSession = await beginOllamaAnalysis(get().settings.localLlmModel);
+            set({ ollamaSession });
+          }
           const records = await analyzeFiles({
             incoming: get().incoming,
             settings: get().settings,
             signal: abort.signal,
             isPaused: () => pausedRef.current,
+            existingRecords: get().records,
+            shouldFinish: () => finishRef.current,
             onProgress: (progress) => set({ progress }),
+            startedAt,
           });
           const piiCount = records.filter((r) => r.pii.length > 0).length;
+          const partial = records.filter((r) => r.processingStatus === "scanned" || r.processingStatus === "analyzed").length;
+          const skipped = records.filter((r) => r.processingStatus === "skipped").length;
+          const errors = records.filter((r) => r.processingStatus === "error").length;
+          const summary = summarizeAnalysisProgress({
+            total: records.length,
+            processed: records.filter((r) => r.processingStatus === "proposed" || r.processingStatus === "analyzed").length,
+            errors,
+            skipped,
+            partiallyProcessed: partial,
+            elapsedMs: Date.now() - startedAt,
+          });
+          const cleanupMessage = ollamaSession?.startedByDocuSort
+            ? autoClose
+              ? "Document analysis complete. Ollama has been closed to free system resources."
+              : "Document analysis complete. Ollama was left running for reuse."
+            : ollamaSession
+              ? "Document analysis complete. The existing Ollama session was left running."
+              : "Document analysis complete. Temporary resources have been cleaned up.";
           set({
             records,
             step: "preview",
             piiPromptOpen: piiCount > 0,
             abort: null,
+            analysisSummary: {
+              analyzed: summary.analyzed,
+              partial,
+              skipped,
+              errors,
+              unprocessed: summary.unprocessed,
+              total: records.length,
+            },
+            resourceMessage: cleanupMessage,
           });
         } catch (err) {
           if ((err as DOMException).name === "AbortError") {
@@ -231,8 +289,17 @@ export const useDocuStore = create<AppStore>()(
             });
           }
         } finally {
+          if (ollamaSession?.startedByDocuSort) {
+            const cleanup = await finishOllamaAnalysis(autoClose);
+            set({ ollamaSession: cleanup?.running ? { ...ollamaSession, startedByDocuSort: false, running: true } : null });
+          }
           unsub();
         }
+      },
+      analyzeRemaining: () => get().startAnalyze(),
+      finishAnalysis: async () => {
+        set({ finishRequested: true });
+        await get().startProcess();
       },
       startProcess: async () => {
         const abort = new AbortController();
@@ -248,7 +315,8 @@ export const useDocuStore = create<AppStore>()(
             records,
             settings: get().settings,
             signal: abort.signal,
-            onProgress: (processed, total, name) =>
+            onProgress: (processed, total, name) => {
+              const elapsedMs = Date.now() - new Date(started).getTime();
               set({
                 progress: {
                   stage: "Creating organized copy",
@@ -259,8 +327,18 @@ export const useDocuStore = create<AppStore>()(
                   errors: 0,
                   warnings: 0,
                   paused: false,
+                  analyzed: processed,
+                  skipped: 0,
+                  partiallyProcessed: 0,
+                  elapsedMs,
+                  estimatedRemainingMs: processed > 0 && processed < total
+                    ? Math.round((elapsedMs / processed) * (total - processed))
+                    : null,
+                  speed: processed > 0 && elapsedMs > 0 ? Math.round(processed / (elapsedMs / 1000)) : null,
+                  startedAt: new Date(started).getTime(),
                 },
-              }),
+              });
+            },
           });
           const finished = new Date().toISOString();
           const entry: HistoryEntry = {

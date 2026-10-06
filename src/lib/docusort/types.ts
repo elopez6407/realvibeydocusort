@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.4.0";
+export const APP_VERSION = "1.4.1";
 
 export type ThemeMode = "system" | "light" | "dark" | "high-contrast";
 export type UiScale = "90" | "100" | "110" | "125";
@@ -220,6 +220,13 @@ export interface ScanProgress {
   errors: number;
   warnings: number;
   paused: boolean;
+  analyzed: number;
+  skipped: number;
+  partiallyProcessed: number;
+  elapsedMs: number;
+  estimatedRemainingMs: number | null;
+  speed: number | null;
+  startedAt: number;
 }
 
 export interface OutputBundle {

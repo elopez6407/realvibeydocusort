@@ -14,11 +14,21 @@ export interface OllamaStatus {
   error?: string;
 }
 
+export interface OllamaSession {
+  startedByDocuSort: boolean;
+  running: boolean;
+  modelAvailable: boolean;
+  model: string;
+  status: OllamaStatus;
+}
+
 interface OllamaBridge {
   recognizeImage: (input: { bytes: Uint8Array }) => Promise<{ text: string; confidence: number }>;
   getStatus: (input: { model: string }) => Promise<OllamaStatus>;
   listModels: () => Promise<string[]>;
   analyze: (input: { model: string; filename: string; text: string }) => Promise<unknown>;
+  beginAnalysis: (input: { model: string }) => Promise<OllamaSession>;
+  finishAnalysis: (input: { autoClose: boolean }) => Promise<{ stopped: boolean; running: boolean }>;
   pullModel: (input: { model: string }) => Promise<{ model: string; status: string }>;
   getSetupChoice: () => Promise<string | null>;
   installOllama: () => Promise<string>;
@@ -90,6 +100,16 @@ export async function getLocalLlmStatus(model: string): Promise<OllamaStatus> {
     throw new Error("SortAI connection status is available from the DocuSort desktop app.");
   }
   return window.docusortOllama.getStatus({ model });
+}
+
+export async function beginOllamaAnalysis(model: string): Promise<OllamaSession | null> {
+  if (typeof window === "undefined" || !window.docusortOllama) return null;
+  return window.docusortOllama.beginAnalysis({ model });
+}
+
+export async function finishOllamaAnalysis(autoClose: boolean): Promise<{ stopped: boolean; running: boolean } | null> {
+  if (typeof window === "undefined" || !window.docusortOllama) return null;
+  return window.docusortOllama.finishAnalysis({ autoClose });
 }
 
 function desktopBridge(): OllamaBridge {

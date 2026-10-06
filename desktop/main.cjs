@@ -15,9 +15,12 @@ const APP_PORT = 47831;
 const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 let serverProcess;
 let mainWindow;
+let ollamaProcess;
+let ollamaProcessOwnedByDocuSort = false;
 
 const OLLAMA_URL = "http://127.0.0.1:11434";
 const OLLAMA_TIMEOUT_MS = 180000;
+const OLLAMA_START_TIMEOUT_MS = 30000;
 const DOCUMENT_CATEGORIES = [
   "Finance",
   "Legal",
@@ -120,27 +123,52 @@ async function ollamaFetch(pathname, options = {}, timeoutMs = OLLAMA_TIMEOUT_MS
   }
 }
 
-function isOllamaInstalled() {
+function ollamaExecutable() {
   const candidates = process.platform === "win32"
     ? [
         path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe"),
         path.join(process.env.ProgramFiles || "C:\\Program Files", "Ollama", "ollama.exe"),
       ]
     : ["/usr/local/bin/ollama", "/usr/bin/ollama", "/opt/homebrew/bin/ollama"];
-  if (candidates.some((candidate) => candidate && fs.existsSync(candidate))) return true;
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
   try {
-    execFileSync(process.platform === "win32" ? "where.exe" : "which", ["ollama"], {
+    return execFileSync(process.platform === "win32" ? "where.exe" : "which", ["ollama"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-    });
-    return true;
+    }).trim();
   } catch {
-    return false;
+    return null;
   }
 }
 
-ipcMain.handle("docusort:ollama:status", async (event, input) => {
-  assertTrustedRenderer(event);
+function isOllamaInstalled() {
+  return Boolean(ollamaExecutable());
+}
+
+async function waitForOllamaService(model, timeoutMs = OLLAMA_START_TIMEOUT_MS) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const status = await ollamaStatus(model);
+      if (status.running && status.modelAvailable) return status;
+      if (status.error && !status.error.includes("did not respond")) return status;
+    } catch {
+      // Keep probing while the local service starts.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return {
+    installed: true,
+    running: false,
+    models: [],
+    modelAvailable: false,
+    error: "DS-OLLAMA-1004: Ollama did not become ready within 30 seconds. Check the Ollama terminal output and retry.",
+  };
+}
+
+async function ollamaStatus(model) {
   const installed = isOllamaInstalled();
   if (!installed) return { installed: false, running: false, models: [], modelAvailable: false };
   try {
@@ -158,7 +186,7 @@ ipcMain.handle("docusort:ollama:status", async (event, input) => {
     const models = (Array.isArray(payload.models) ? payload.models : [])
       .map((model) => model?.name)
       .filter((name) => typeof name === "string");
-    const configuredModel = typeof input?.model === "string" ? input.model.trim() : "";
+    const configuredModel = typeof model === "string" ? model.trim() : "";
     return {
       installed,
       running: true,
@@ -176,6 +204,11 @@ ipcMain.handle("docusort:ollama:status", async (event, input) => {
         : "DS-OLLAMA-1001: Could not determine Ollama status. Check the local service and retry.",
     };
   }
+}
+
+ipcMain.handle("docusort:ollama:status", async (event, input) => {
+  assertTrustedRenderer(event);
+  return ollamaStatus(input?.model);
 });
 
 ipcMain.handle("docusort:ollama:list-models", async (event) => {
@@ -186,6 +219,77 @@ ipcMain.handle("docusort:ollama:list-models", async (event) => {
   return (Array.isArray(payload.models) ? payload.models : [])
     .map((model) => model?.name)
     .filter((name) => typeof name === "string");
+});
+
+function startOllamaService() {
+  const executable = ollamaExecutable();
+  if (!executable) {
+    throw new Error("DS-OLLAMA-1005: Ollama is not installed or is not available on PATH. Install Ollama or disable SortAI. No original files were modified.");
+  }
+  if (ollamaProcess && !ollamaProcess.killed) return;
+  ollamaProcess = spawn(executable, ["serve"], {
+    detached: false,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  ollamaProcessOwnedByDocuSort = true;
+  ollamaProcess.stdout?.on("data", (chunk) => writeLog("ollama", String(chunk).trim()));
+  ollamaProcess.stderr?.on("data", (chunk) => writeLog("ollama-error", String(chunk).trim()));
+  ollamaProcess.once("error", (error) => {
+    ollamaProcess = undefined;
+    ollamaProcessOwnedByDocuSort = false;
+    writeLog("ollama-start-error", error.stack || error.message);
+  });
+  const child = ollamaProcess;
+  child.once("exit", (code) => {
+    if (ollamaProcess === child) {
+      ollamaProcess = undefined;
+      ollamaProcessOwnedByDocuSort = false;
+    }
+    if (code !== null) writeLog("ollama-exit", `Ollama service exited with code ${code}`);
+  });
+}
+
+ipcMain.handle("docusort:ollama:begin-analysis", async (event, input) => {
+  assertTrustedRenderer(event);
+  const model = typeof input?.model === "string" ? input.model.trim() : "";
+  if (!model) throw new Error("DS-CONFIG-1001: Choose an Ollama model before analysis.");
+  const status = await ollamaStatus(model);
+  const startedByDocuSort = !status.running;
+  if (startedByDocuSort) {
+    if (!status.installed) throw status;
+    startOllamaService();
+  }
+  const ready = await waitForOllamaService(model);
+  if (!ready.running || !ready.modelAvailable) {
+    if (startedByDocuSort && ollamaProcessOwnedByDocuSort) {
+      ollamaProcess?.kill("SIGTERM");
+      ollamaProcess = undefined;
+      ollamaProcessOwnedByDocuSort = false;
+    }
+    const reason = ready.error || "The required Ollama model is unavailable.";
+    throw new Error(`${reason} Start Ollama, verify the model, and retry. No original files were modified.`);
+  }
+  return {
+    startedByDocuSort,
+    running: true,
+    modelAvailable: true,
+    model,
+    status: ready,
+  };
+});
+
+ipcMain.handle("docusort:ollama:finish-analysis", async (event, input) => {
+  assertTrustedRenderer(event);
+  if (!ollamaProcessOwnedByDocuSort || !input?.autoClose) {
+    return { stopped: false, running: ollamaProcess !== undefined };
+  }
+  if (!ollamaProcess || ollamaProcess.killed) return { stopped: false, running: false };
+  const child = ollamaProcess;
+  ollamaProcess = undefined;
+  ollamaProcessOwnedByDocuSort = false;
+  child.kill("SIGTERM");
+  return { stopped: true, running: false };
 });
 
 ipcMain.handle("docusort:ollama:analyze", async (event, input) => {
@@ -505,6 +609,9 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   serverProcess?.kill();
+  if (ollamaProcessOwnedByDocuSort) {
+    ollamaProcess?.kill("SIGTERM");
+  }
   void ocrService.close();
 });
 app.on("window-all-closed", () => app.quit());

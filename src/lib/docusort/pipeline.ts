@@ -84,22 +84,40 @@ export async function analyzeFiles(opts: {
   settings: AppSettings;
   signal?: AbortSignal;
   isPaused?: () => boolean;
+  existingRecords?: FileRecord[];
+  shouldFinish?: () => boolean;
   onProgress?: (p: ScanProgress) => void;
+  startedAt?: number;
 }): Promise<FileRecord[]> {
-  const { incoming, settings, signal, isPaused, onProgress } = opts;
-  const records = incoming.map(makeRecord);
+  const { incoming, settings, signal, isPaused, existingRecords, shouldFinish, onProgress, startedAt = Date.now() } = opts;
+  const existingByPath = new Map(existingRecords?.map((record) => [record.relativePath, record]) ?? []);
+  const records = incoming.map((item, index) => existingByPath.get(item.relativePath) ?? makeRecord(item, index));
   const total = records.length;
 
-  const report = (stage: string, i: number, name: string, errors: number) => {
+  const report = (stage: string, i: number, name: string, errors: number, partial = 0, skipped = 0) => {
+    const processed = records.filter((record) => record.processingStatus === "proposed" || record.processingStatus === "analyzed").length;
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    const remaining = Math.max(0, total - processed - partial - errors - skipped);
+    const estimatedRemainingMs = processed > 0 && remaining > 0
+      ? Math.round((elapsedMs / processed) * remaining)
+      : null;
+    const speed = processed > 0 && elapsedMs > 0 ? Math.round(processed / (elapsedMs / 1000)) : null;
     onProgress?.({
       stage,
       currentFile: name,
-      processed: i,
-      remaining: Math.max(0, total - i),
+      processed,
+      remaining,
       total,
       errors,
       warnings: 0,
       paused: Boolean(isPaused?.()),
+      analyzed: records.filter((record) => record.processingStatus === "proposed").length,
+      skipped,
+      partiallyProcessed: partial,
+      elapsedMs,
+      estimatedRemainingMs,
+      speed,
+      startedAt,
     });
   };
 
@@ -112,6 +130,8 @@ export async function analyzeFiles(opts: {
   };
 
   let errors = 0;
+  let partiallyProcessed = 0;
+  const skipped = 0;
   const deep = settings.performance === "deep";
   const quick = settings.performance === "quick";
 
@@ -119,24 +139,29 @@ export async function analyzeFiles(opts: {
     await waitIfPaused();
     if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     const rec = records[i];
+    if (rec.processingStatus === "scanned" || rec.processingStatus === "proposed" || rec.processingStatus === "analyzed" || rec.processingStatus === "skipped") continue;
     const file = incoming[i].file;
-    report("Scanning", i, rec.originalName, errors);
+    report("Scanning", i, rec.originalName, errors, partiallyProcessed, skipped);
     try {
       if (settings.hashing && !quick) {
         rec.hash = await sha256(file);
       }
+      let extractionStatus: FileRecord["extractedContentStatus"] = "none";
       if (!quick && rec.supported) {
         const extracted = await extractContent(file, rec.extension);
         rec.extractedText = extracted.text;
-        rec.extractedContentStatus = extracted.status;
+        extractionStatus = extracted.status;
+        rec.extractedContentStatus = extractionStatus;
         rec.metadata = { ...rec.metadata, ...extracted.metadata };
       }
       rec.processingStatus = "scanned";
+      if (extractionStatus === "partial") partiallyProcessed += 1;
     } catch (err) {
       rec.error = err instanceof Error ? err.message : "Scan failed";
       rec.processingStatus = "error";
       errors += 1;
     }
+    if (shouldFinish?.()) break;
     if (i % 2 === 0) await yieldSlice(settings.cpu);
   }
 
@@ -149,7 +174,8 @@ export async function analyzeFiles(opts: {
     await waitIfPaused();
     if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     const rec = records[i];
-    report("Understanding documents", i, rec.originalName, errors);
+    if (rec.processingStatus === "proposed" || rec.processingStatus === "analyzed" || rec.processingStatus === "skipped") continue;
+    report("Understanding documents", i, rec.originalName, errors, partiallyProcessed, skipped);
     try {
       if (settings.piiDetection && rec.extractedText) {
         rec.pii = detectPii(rec.extractedText);
@@ -250,6 +276,7 @@ export async function analyzeFiles(opts: {
       proposeLocation(rec, settings);
 
       rec.processingStatus = "proposed";
+      if (rec.extractedContentStatus === "partial" || !rec.ai.available) partiallyProcessed += 1;
     } catch (err) {
       rec.error = err instanceof Error ? err.message : "Analysis failed";
       rec.processingStatus = "error";
@@ -259,6 +286,7 @@ export async function analyzeFiles(opts: {
       rec.reasons.push("Analysis failed; file routed to Review. Original is untouched.");
       errors += 1;
     }
+    if (shouldFinish?.()) break;
     if (i % 2 === 0) await yieldSlice(settings.cpu);
   }
 

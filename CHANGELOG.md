@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+### Changed
+
+- Expanded the processing screen with a clear resource and heat notice, including CPU, memory, storage, and local AI usage.
+- Added a visible thank-you message between rotating processing tips.
+
 ## 1.4.0
 
 ### Added

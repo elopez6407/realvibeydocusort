@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Check, Pencil, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Check, CircleCheck, Pencil, ShieldAlert, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { WizardChrome } from "../wizard-chrome";
 import { askFiles } from "@/lib/docusort/ask";
@@ -12,13 +12,17 @@ import { cn } from "@/lib/utils";
 
 export function PreviewScreen() {
   const records = useDocuStore((s) => s.records);
-  const startProcess = useDocuStore((s) => s.startProcess);
+  const finishAnalysis = useDocuStore((s) => s.finishAnalysis);
+  const analyzeRemaining = useDocuStore((s) => s.analyzeRemaining);
   const back = useDocuStore((s) => s.back);
   const setDecision = useDocuStore((s) => s.setDecision);
   const piiPromptOpen = useDocuStore((s) => s.piiPromptOpen);
   const setPiiAction = useDocuStore((s) => s.setPiiAction);
+  const analysisSummary = useDocuStore((s) => s.analysisSummary);
+  const resourceMessage = useDocuStore((s) => s.resourceMessage);
   const [editing, setEditing] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [finishDialogOpen, setFinishDialogOpen] = useState(false);
 
   const askMatches = useMemo(() => {
     const query = searchQuery.trim();
@@ -47,9 +51,27 @@ export function PreviewScreen() {
         title="Review proposed changes"
         subtitle="Nothing has been written yet. Accept, edit, or keep originals. Then DocuSort builds a separate copy."
         onBack={back}
-        onContinue={startProcess}
-        continueLabel="Process files"
+        onContinue={() => setFinishDialogOpen(true)}
+        continueLabel="Finish analysis"
+        continueDisabled={!analysisSummary}
       >
+        {analysisSummary ? (
+          <section className="mb-5 rounded-[var(--radius-lg)] border border-border bg-surface p-4" aria-label="Analysis summary">
+            <p className="flex items-center gap-2 font-medium">
+              <CircleCheck className="size-4 text-ok" /> Analysis summary
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <Metric label="Fully analyzed" value={analysisSummary.analyzed} />
+              <Metric label="Partial" value={analysisSummary.partial} />
+              <Metric label="Skipped" value={analysisSummary.skipped} />
+              <Metric label="Errors" value={analysisSummary.errors} />
+            </dl>
+            <p className="mt-3 text-xs text-muted">
+              {analysisSummary.unprocessed} {analysisSummary.unprocessed === 1 ? "file remains" : "files remain"} pending. Review the results below before processing, or analyze the remaining files again.
+            </p>
+            {resourceMessage ? <p className="mt-3 rounded border border-border bg-surface-2 px-3 py-2 text-xs text-muted">{resourceMessage}</p> : null}
+          </section>
+        ) : null}
         <div className="mb-4">
           <input
             type="search"
@@ -88,6 +110,31 @@ export function PreviewScreen() {
         </ul>
       </WizardChrome>
 
+      {finishDialogOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="finish-title">
+          <div className="w-full max-w-lg rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-panel">
+            <h2 id="finish-title" className="font-display text-2xl">Finish analysis?</h2>
+            <p className="mt-2 text-sm text-muted">
+              {analysisSummary?.unprocessed ? `${analysisSummary.unprocessed} ${analysisSummary.unprocessed === 1 ? "file is" : "files are"} still pending.` : "All files have been analyzed or explicitly skipped."}
+            </p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <Button onClick={finishAnalysis}>Continue to processing</Button>
+              <Button variant="secondary" onClick={() => setFinishDialogOpen(false)}>Review results</Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setFinishDialogOpen(false);
+                  void analyzeRemaining();
+                }}
+                disabled={!analysisSummary?.unprocessed}
+              >
+                Analyze remaining files
+              </Button>
+            </div>
+            <p className="mt-4 text-xs text-muted">Processing does not change original files. Review decisions are still available before the organized copy is written.</p>
+          </div>
+        </div>
+      ) : null}
       {piiPromptOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-fg/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="pii-title">
           <div className="w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-panel">
@@ -143,6 +190,7 @@ function FileCard({
           <p className="truncate font-mono text-sm">{rec.userDecision === "ignore" ? "(will not be copied)" : rec.proposedPath}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <Chip>{rec.classification}</Chip>
+            <Chip>{rec.ai.engine === "ollama" ? "AI-generated" : "Rule-based"}</Chip>
             <Chip>
               {conf}% {conf >= 90 ? "high confidence" : conf >= 60 ? "review" : "low confidence"}
             </Chip>
@@ -238,6 +286,15 @@ function FileCard({
         </form>
       ) : null}
     </li>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 font-mono text-lg tabular-nums">{value}</dd>
+    </div>
   );
 }
 
