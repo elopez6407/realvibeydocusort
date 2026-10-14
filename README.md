@@ -164,7 +164,7 @@ Files are analyzed locally. When Ollama is enabled, its model runs on the same c
 
 ## Version
 
-The current application version is shown on the About page and in Settings when Developer mode is enabled. See [CHANGELOG.md](./CHANGELOG.md) for release history and [ROADMAP.md](./ROADMAP.md) for planned work.
+The current application version is shown on the About page and in Settings when Developer mode is enabled. See [CHANGELOG.md](./CHANGELOG.md) for user-facing release notes, [DEVELOPER_CHANGELOG.md](./DEVELOPER_CHANGELOG.md) for technical changes, and [ROADMAP.md](./ROADMAP.md) for planned work.
 See [ERROR_CODES.md](./ERROR_CODES.md) for explanations of documented error codes.
 See [scripts/THIRD_PARTY_NOTICES.txt](./scripts/THIRD_PARTY_NOTICES.txt) for OCR/PDF component attribution and licenses.
 See [CODEMAP.md](./CODEMAP.md) for the source tree and the purpose of each code area.
