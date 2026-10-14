@@ -15,6 +15,13 @@ This file records implementation details for developers. For a short user-focuse
 - Added `CODEMAP.md` with an explanation of every current source, test, build, and configuration file. Added this technical changelog and simplified `CHANGELOG.md` for end users.
 - Verification: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, and `git diff --check` passed for the cleanup. The build reported existing dependency bundler warnings.
 
+### SortAI organization recommendation
+
+- Reordered the organization choices and added a recommendation badge in `src/components/screens/setup-steps.tsx` and `src/components/option-card.tsx`.
+- The setup screen checks `getLocalLlmStatus()` and selects `aiRecommended` only when Ollama is installed, running, and has the configured model available. If the check fails, the existing default and built-in rules remain available.
+- Added `organizationChoiceMade` and `recommendAiOrganization()` in `src/lib/docusort/store.ts`. Manual choices and applied profiles are persisted and cannot be replaced by a delayed availability check. Older saved preferences are treated as explicit choices.
+- Added `src/lib/docusort/store.test.ts` for recommendation, manual-choice, and profile-choice behavior; included it in the `npm test` command in `package.json`.
+
 ## 1.4.1
 
 - Added processing resource and session lifecycle handling in `desktop/main.cjs`, `desktop/preload.cjs`, and `src/lib/docusort/local-llm.ts`.

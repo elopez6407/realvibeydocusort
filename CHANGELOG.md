@@ -5,6 +5,7 @@ This is a short guide to what changed for people using DocuSort. For source file
 ## Unreleased
 
 - Simplified and documented the project code. The document-organizing workflow remains focused on creating a separate copy and leaving original files unchanged.
+- SortAI organization is now the first, recommended choice. New setups select it automatically when Ollama and the configured model are ready; saved and manual choices are kept.
 
 ## 1.4.1
 

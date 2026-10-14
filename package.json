@@ -24,7 +24,7 @@
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/docusort/ask.test.ts src/lib/docusort/document-metadata.test.ts src/lib/docusort/engine.test.ts src/lib/docusort/entities.test.ts src/lib/docusort/extract.test.ts src/lib/docusort/ocr.test.ts src/lib/docusort/organize.test.ts src/lib/docusort/pdf-extract.test.ts src/lib/docusort/progress.test.ts src/lib/docusort/summary.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/docusort/ask.test.ts src/lib/docusort/document-metadata.test.ts src/lib/docusort/engine.test.ts src/lib/docusort/entities.test.ts src/lib/docusort/extract.test.ts src/lib/docusort/ocr.test.ts src/lib/docusort/organize.test.ts src/lib/docusort/pdf-extract.test.ts src/lib/docusort/progress.test.ts src/lib/docusort/store.test.ts src/lib/docusort/summary.test.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

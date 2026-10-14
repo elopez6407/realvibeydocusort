@@ -70,10 +70,12 @@ interface SessionState {
 
 interface AppStore extends SessionState {
   settings: AppSettings;
+  organizationChoiceMade: boolean;
   profiles: Profile[];
   history: HistoryEntry[];
   activeProfileId: string | null;
   patchSettings: (partial: Partial<AppSettings>) => void;
+  recommendAiOrganization: () => void;
   setStep: (step: WizardStep) => void;
   next: () => void;
   back: () => void;
@@ -134,6 +136,7 @@ export const useDocuStore = create<AppStore>()(
     (set, get) => ({
       ...emptySession,
       settings: DEFAULT_SETTINGS,
+      organizationChoiceMade: false,
       profiles: [
         {
           id: "college",
@@ -162,7 +165,16 @@ export const useDocuStore = create<AppStore>()(
       history: [],
       activeProfileId: null,
       patchSettings: (partial) =>
-        set((s) => ({ settings: { ...s.settings, ...partial } })),
+        set((s) => ({
+          settings: { ...s.settings, ...partial },
+          ...(partial.organization !== undefined ? { organizationChoiceMade: true } : {}),
+        })),
+      recommendAiOrganization: () =>
+        set((s) =>
+          s.organizationChoiceMade
+            ? s
+            : { settings: { ...s.settings, organization: "aiRecommended" } },
+        ),
       setStep: (step) => set({ step }),
       next: () => {
         const { step } = get();
@@ -441,6 +453,7 @@ export const useDocuStore = create<AppStore>()(
         set((s) => ({
           activeProfileId: id,
           settings: { ...s.settings, ...profile.settings },
+          ...(profile.settings.organization !== undefined ? { organizationChoiceMade: true } : {}),
         }));
       },
       deleteProfile: (id) =>
@@ -476,6 +489,7 @@ export const useDocuStore = create<AppStore>()(
       name: "docusort-store",
       partialize: (s) => ({
         settings: s.settings,
+        organizationChoiceMade: s.organizationChoiceMade,
         profiles: s.profiles,
         history: s.history.map((h) => ({
           ...h,
@@ -490,6 +504,8 @@ export const useDocuStore = create<AppStore>()(
         return {
           ...currentState,
           ...persisted,
+          organizationChoiceMade:
+            persisted?.organizationChoiceMade ?? Boolean(persisted?.settings),
           settings: { ...currentState.settings, ...persisted?.settings },
         };
       },

@@ -43,12 +43,12 @@ The list below covers the project's source code, tests, build scripts, and confi
 | `src/components/app-shell.tsx` | Provides the shared frame around app pages. |
 | `src/components/help-tip.tsx` | Provides field labels and small help explanations. |
 | `src/components/mark.tsx` | Draws the DocuSort mark used in the interface. |
-| `src/components/option-card.tsx` | Shows a selectable choice card in setup screens. |
+| `src/components/option-card.tsx` | Shows a selectable choice card and optional recommendation label. |
 | `src/components/theme-provider.tsx` | Applies the selected light, dark, or high-contrast appearance. |
 | `src/components/wizard-chrome.tsx` | Provides shared titles and back/continue controls for workflow steps. |
 | `src/components/ui/button.tsx` | Defines reusable button styles and options. |
 | `src/components/screens/home-screen.tsx` | Lets the person choose a folder and begin organizing. |
-| `src/components/screens/setup-steps.tsx` | Shows organization, file-name, AI, and privacy choices. |
+| `src/components/screens/setup-steps.tsx` | Shows organization, file-name, AI, and privacy choices. SortAI moves to the top and is selected for new or unchosen setups when Ollama and its model are ready. |
 | `src/components/screens/progress-screen.tsx` | Shows progress while files are analyzed or copied. |
 | `src/components/screens/preview-screen.tsx` | Shows suggestions and review controls before creating the copy. |
 | `src/components/screens/complete-screen.tsx` | Shows finished results and download controls. |
@@ -89,7 +89,8 @@ The list below covers the project's source code, tests, build scripts, and confi
 | `rules.ts` | Provides cautious built-in analysis when optional AI is off or unavailable. |
 | `scan-folder.ts` | Collects files chosen through the folder picker or drag-and-drop. |
 | `sortai.ts` | Makes built-in SortAI suggestions from document text and file details. |
-| `store.ts` | Connects screen actions to analysis and output, and saves settings, profiles, and recent history. |
+| `store.ts` | Connects screen actions to analysis and output, saves settings, profiles, and recent history, and protects a person's organization choice from automatic changes. |
+| `store.test.ts` | Checks automatic SortAI recommendations and preservation of chosen strategies. |
 | `summary.ts` | Creates a short description of a document. |
 | `summary.test.ts` | Checks document summaries. |
 | `types.ts` | Describes data shared between document features. Changes may require updates in several files. |

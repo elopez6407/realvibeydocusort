@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { FieldLabel } from "../help-tip";
 import { OptionCard } from "../option-card";
 import { WizardChrome } from "../wizard-chrome";
+import { getLocalLlmStatus } from "@/lib/docusort/local-llm";
 import { useDocuStore } from "@/lib/docusort/store";
 import type { DatePlacement, NamingStyle, OrganizationStrategy, PerformanceMode } from "@/lib/docusort/types";
 
@@ -11,6 +13,32 @@ export function OrganizationStep() {
   const back = useDocuStore((s) => s.back);
   const folderName = useDocuStore((s) => s.folderName);
   const count = useDocuStore((s) => s.incoming.length);
+  const model = useDocuStore((s) => s.settings.localLlmModel);
+  const sortAiEnabled = useDocuStore((s) => s.settings.sortAiEnabled);
+  const localLlmEnabled = useDocuStore((s) => s.settings.localLlmEnabled);
+  const organizationChoiceMade = useDocuStore((s) => s.organizationChoiceMade);
+  const recommendAiOrganization = useDocuStore((s) => s.recommendAiOrganization);
+
+  useEffect(() => {
+    if (organizationChoiceMade || !sortAiEnabled || !localLlmEnabled) return;
+    let active = true;
+    void getLocalLlmStatus(model)
+      .then((status) => {
+        if (active && status.installed && status.running && status.modelAvailable) {
+          recommendAiOrganization();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [
+    localLlmEnabled,
+    model,
+    organizationChoiceMade,
+    recommendAiOrganization,
+    sortAiEnabled,
+  ]);
 
   return (
     <WizardChrome
@@ -23,6 +51,13 @@ export function OrganizationStep() {
       <div className="grid gap-3">
         {(
           [
+            {
+              value: "aiRecommended",
+              title: "SortAI recommended",
+              description: "Developer recommended. Best results with Ollama and its selected model; built-in local rules are used if the model is unavailable.",
+              example: "Projects/Project_Alpha/\nFinance/Invoices/",
+              badge: "Developer recommended",
+            },
             {
               value: "streamlined",
               title: "Streamlined",
@@ -47,12 +82,6 @@ export function OrganizationStep() {
               description: "Group by year, then month or quarter.",
               example: "2026/August/\nor 2026/Q3/",
             },
-            {
-              value: "aiRecommended",
-              title: "SortAI recommended",
-              description: "Let on-device analysis propose a structure from document content.",
-              example: "Projects/Project_Alpha/\nFinance/Invoices/",
-            },
           ] as const
         ).map((opt) => (
           <OptionCard
@@ -63,6 +92,7 @@ export function OrganizationStep() {
             title={opt.title}
             description={opt.description}
             example={opt.example}
+            badge={"badge" in opt ? opt.badge : undefined}
             onSelect={() => patch({ organization: opt.value as OrganizationStrategy })}
           />
         ))}
