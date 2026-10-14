@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.4.1";
+export const APP_VERSION = "1.4.2";
 
 export type ThemeMode = "system" | "light" | "dark" | "high-contrast";
 export type UiScale = "90" | "100" | "110" | "125";

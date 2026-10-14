@@ -4,6 +4,14 @@ This file records implementation details for developers. For a short user-focuse
 
 ## Unreleased
 
+No additional changes recorded yet.
+
+## 1.4.2
+
+### Version
+
+- Updated `package.json`, both root package entries in `package-lock.json`, and `APP_VERSION` in `src/lib/docusort/types.ts` to `1.4.2` so packaged metadata and the in-app version display stay aligned.
+
 ### Repository cleanup and documentation
 
 - Removed unused sign-in, connector, database, preview-host, and multiplayer code. These features were not part of the active DocuSort screens or document workflow.
