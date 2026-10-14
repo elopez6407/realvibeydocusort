@@ -3,5 +3,8 @@ node_modules/
 release/
 .project_id
 .github_repo
+.docusort/og-pending
+.docusort/preview.log
+.docusort/preview.pid
 .env
 .env.*

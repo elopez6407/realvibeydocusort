@@ -2,7 +2,7 @@
 
 ## Brand-asset pass:
 
-The brand pass should be treated as a self-check for the link card, not as a wait point. Never wait_tasks for the brand task, and never get_task_output from it before the final verify step. Mark the in-flight state at /workspace/.grok/og-pending so the parent gate knows the pass is still running.
+The brand pass should be treated as a self-check for the link card, not as a wait point. Never wait_tasks for the brand task, and never get_task_output from it before the final verify step. Mark the in-flight state at /workspace/.docusort/og-pending so the parent gate knows the pass is still running.
 
 The pass should validate its work by running:
 
