@@ -5,7 +5,6 @@ export function OptionCard({
   title,
   description,
   example,
-  badge,
   onSelect,
   name,
   value,
@@ -14,7 +13,6 @@ export function OptionCard({
   title: string;
   description: string;
   example?: string;
-  badge?: string;
   onSelect: () => void;
   name: string;
   value: string;
@@ -32,18 +30,11 @@ export function OptionCard({
           name={name}
           value={value}
           checked={selected}
-          onClick={onSelect}
+          onChange={onSelect}
           className="mt-1 size-4 accent-fg"
         />
         <span>
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">{title}</span>
-            {badge ? (
-              <span className="rounded-sm border border-ok/40 bg-ok/10 px-2 py-0.5 text-xs font-medium text-ok">
-                {badge}
-              </span>
-            ) : null}
-          </span>
+          <span className="block text-sm font-medium">{title}</span>
           <span className="mt-1 block text-sm text-muted">{description}</span>
         </span>
       </span>

@@ -1,4 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { AuthProvider } from "@/lib/auth/provider";
+import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
@@ -29,16 +31,19 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body className="antialiased">
-        <ThemeProvider>
-          <Outlet />
-          <Toaster
-            position="bottom-right"
-            toastOptions={{
-              className:
-                "font-sans border border-border bg-surface text-fg shadow-panel",
-            }}
-          />
-        </ThemeProvider>
+        <PreviewHostBridge />
+        <AuthProvider>
+          <ThemeProvider>
+            <Outlet />
+            <Toaster
+              position="bottom-right"
+              toastOptions={{
+                className:
+                  "font-sans border border-border bg-surface text-fg shadow-panel",
+              }}
+            />
+          </ThemeProvider>
+        </AuthProvider>
         <Scripts />
       </body>
     </html>

@@ -10,6 +10,7 @@ import {
   type PiiAction,
   type Profile,
   type ScanProgress,
+  type TaggedDocumentRecord,
   type UserDecision,
 } from "./types.ts";
 import { analyzeFiles, applyPiiAction, recomputePaths, type IncomingFile } from "./pipeline.ts";
@@ -70,12 +71,11 @@ interface SessionState {
 
 interface AppStore extends SessionState {
   settings: AppSettings;
-  organizationChoiceMade: boolean;
   profiles: Profile[];
   history: HistoryEntry[];
+  taggedDocuments: TaggedDocumentRecord[];
   activeProfileId: string | null;
   patchSettings: (partial: Partial<AppSettings>) => void;
-  recommendAiOrganization: () => void;
   setStep: (step: WizardStep) => void;
   next: () => void;
   back: () => void;
@@ -99,6 +99,9 @@ interface AppStore extends SessionState {
   deleteProfile: (id: string) => void;
   importProfile: (raw: string) => void;
   exportProfile: (id: string) => string;
+  addDocumentTag: (docId: string, tag: string) => void;
+  removeDocumentTag: (docId: string, tag: string) => void;
+  deleteTaggedDocument: (docId: string) => void;
   clearRecovery: () => void;
 }
 
@@ -131,12 +134,59 @@ function persistHistory(entry: HistoryEntry) {
   }
 }
 
+function toTaggedDocumentRecords(
+  records: FileRecord[],
+  historyId: string,
+  folderName: string,
+  taggedAt: string,
+): TaggedDocumentRecord[] {
+  return records
+    .filter((r) => r.userDecision !== "reject" && r.userDecision !== "ignore")
+    .map((r) => {
+      // Merge rule tags and AI tags into a single deduplicated list
+      const mergedTags = Array.from(
+        new Set(
+          [...(r.tags ?? []), ...(r.ai?.tags ?? []), r.classification, r.ai?.category]
+            .map((t) => t?.trim())
+            .filter((t): t is string => Boolean(t)),
+        ),
+      );
+
+      return {
+        id: `${historyId}_${r.id}`,
+        historyId,
+        folderName,
+        taggedAt,
+        originalName: r.originalName,
+        proposedName: r.editedName ?? r.proposedName,
+        proposedFolder: r.editedFolder ?? r.proposedFolder,
+        proposedPath: r.proposedPath,
+        extension: r.extension,
+        size: r.size,
+        fileKind: r.fileKind,
+        classification: r.classification,
+        tags: mergedTags,
+        entities: r.entities,
+        dateUsed: r.dateUsed,
+        // Keep up to 1,500 chars so askFiles() can search document content without filling localStorage
+        extractedTextSnippet: r.extractedText?.slice(0, 1500),
+        ai: r.ai
+          ? {
+              semanticName: r.ai.semanticName,
+              documentType: r.ai.documentType,
+              category: r.ai.category,
+              tags: r.ai.tags,
+            }
+          : undefined,
+      };
+    });
+}
+
 export const useDocuStore = create<AppStore>()(
   persist(
     (set, get) => ({
       ...emptySession,
       settings: DEFAULT_SETTINGS,
-      organizationChoiceMade: false,
       profiles: [
         {
           id: "college",
@@ -163,18 +213,10 @@ export const useDocuStore = create<AppStore>()(
         },
       ],
       history: [],
+      taggedDocuments: [],
       activeProfileId: null,
-      patchSettings: (partial) =>
-        set((s) => ({
-          settings: { ...s.settings, ...partial },
-          ...(partial.organization !== undefined ? { organizationChoiceMade: true } : {}),
-        })),
-      recommendAiOrganization: () =>
-        set((s) =>
-          s.organizationChoiceMade
-            ? s
-            : { settings: { ...s.settings, organization: "aiRecommended" } },
-        ),
+      patchSettings: (partial) =>  
+        set((s) => ({ settings: { ...s.settings, ...partial } })),
       setStep: (step) => set({ step }),
       next: () => {
         const { step } = get();
@@ -371,6 +413,12 @@ export const useDocuStore = create<AppStore>()(
             manifest: output.manifest,
             auditJson: output.auditJson,
           };
+          const newTaggedDocs = toTaggedDocumentRecords(
+            records,
+            entry.id,
+            get().folderName,
+            finished,
+          );
           persistHistory(entry);
           try {
             sessionStorage.removeItem("docusort-recovery");
@@ -382,6 +430,7 @@ export const useDocuStore = create<AppStore>()(
             step: "complete",
             abort: null,
             history: [entry, ...s.history].slice(0, 30),
+            taggedDocuments: [...newTaggedDocs, ...s.taggedDocuments].slice(0, 500),
           }));
         } catch (err) {
           if ((err as DOMException).name === "AbortError") {
@@ -453,7 +502,6 @@ export const useDocuStore = create<AppStore>()(
         set((s) => ({
           activeProfileId: id,
           settings: { ...s.settings, ...profile.settings },
-          ...(profile.settings.organization !== undefined ? { organizationChoiceMade: true } : {}),
         }));
       },
       deleteProfile: (id) =>
@@ -476,6 +524,29 @@ export const useDocuStore = create<AppStore>()(
         const payload = profile ?? { name: "Current", settings: get().settings };
         return JSON.stringify(payload, null, 2);
       },
+      addDocumentTag: (docId, tag) => {
+        const clean = tag.trim().toLowerCase();
+        if (!clean) return;
+        set((s) => ({
+          taggedDocuments: s.taggedDocuments.map((doc) =>
+            doc.id === docId && !doc.tags.includes(clean)
+              ? { ...doc, tags: [...doc.tags, clean] }
+              : doc,
+          ),
+        }));
+      },
+      removeDocumentTag: (docId, tag) =>
+        set((s) => ({
+          taggedDocuments: s.taggedDocuments.map((doc) =>
+            doc.id === docId
+              ? { ...doc, tags: doc.tags.filter((t) => t !== tag) }
+              : doc,
+          ),
+        })),
+      deleteTaggedDocument: (docId) =>
+        set((s) => ({
+          taggedDocuments: s.taggedDocuments.filter((doc) => doc.id !== docId),
+        })),
       clearRecovery: () => {
         try {
           sessionStorage.removeItem("docusort-recovery");
@@ -489,7 +560,6 @@ export const useDocuStore = create<AppStore>()(
       name: "docusort-store",
       partialize: (s) => ({
         settings: s.settings,
-        organizationChoiceMade: s.organizationChoiceMade,
         profiles: s.profiles,
         history: s.history.map((h) => ({
           ...h,
@@ -497,6 +567,7 @@ export const useDocuStore = create<AppStore>()(
           auditJson: h.auditJson.slice(0, 50_000),
           summary: h.summary,
         })),
+        taggedDocuments: s.taggedDocuments.slice(0, 500),
         activeProfileId: s.activeProfileId,
       }),
       merge: (persistedState, currentState) => {
@@ -504,8 +575,6 @@ export const useDocuStore = create<AppStore>()(
         return {
           ...currentState,
           ...persisted,
-          organizationChoiceMade:
-            persisted?.organizationChoiceMade ?? Boolean(persisted?.settings),
           settings: { ...currentState.settings, ...persisted?.settings },
         };
       },

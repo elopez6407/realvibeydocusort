@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.4.2";
+export const APP_VERSION = "1.4.1";
 
 export type ThemeMode = "system" | "light" | "dark" | "high-contrast";
 export type UiScale = "90" | "100" | "110" | "125";
@@ -203,12 +203,38 @@ export interface HistoryEntry {
   duplicates: number;
   review: number;
   unsupported: number;
+  files?: TaggedDocumentRecord[];
   errors: number;
   strategy: OrganizationStrategy;
   status: "completed" | "interrupted" | "failed";
   summary: string;
   manifest: string;
   auditJson: string;
+}
+
+export interface TaggedDocumentRecord {
+  id: string;
+  historyId: string;
+  folderName: string;
+  taggedAt: string;
+  originalName: string;
+  proposedName: string;
+  proposedFolder: string;
+  proposedPath: string;
+  extension: string;
+  size: number;
+  fileKind: FileKind;
+  classification: string;
+  tags: string[];
+  entities?: DocumentEntity[];
+  dateUsed?: string;
+  extractedTextSnippet?: string;
+  ai?: {
+    semanticName?: string;
+    documentType?: string;
+    category?: string;
+    tags?: string[];
+  };
 }
 
 export interface ScanProgress {
